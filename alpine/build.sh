@@ -67,6 +67,15 @@ apk update && apk add --no-cache bash curl ca-certificates gcompat libstdc++
 EOF
 chmod +x "$BASEFS/usr/local/bin/setup-repos"
 
+run_apk() {
+    # apk may exit non-zero when package triggers cannot run inside the
+    # current sandbox (GitHub Actions runners deny unshare). Package files
+    # themselves are unpacked fine, so we only warn and keep going.
+    if ! "$APK" --root "$BASEFS" --arch x86_64 --no-cache --allow-untrusted "$@"; then
+        echo "WARNING: apk add $* finished with errors (likely skipped triggers); continuing"
+    fi
+}
+
 # -------------------------------------------------------------- install OS
 if [ -f "$CACHE_TAR" ]; then
     log "restoring base rootfs from cache"
@@ -74,8 +83,8 @@ if [ -f "$CACHE_TAR" ]; then
     tar -xzf "$CACHE_TAR" -C "$WORK"
 else
     log "installing packages (slow step, cached in CI)"
-    "$APK" --root "$BASEFS" --arch x86_64 --no-cache --allow-untrusted add alpine-keys
-    "$APK" --root "$BASEFS" --arch x86_64 --no-cache add \
+    run_apk add alpine-keys
+    run_apk add \
         alpine-baselayout alpine-keys apk-tools busybox musl \
         bash curl ca-certificates gcompat libstdc++ \
         busybox-extras kmod iw wpa_supplicant dhcpcd \

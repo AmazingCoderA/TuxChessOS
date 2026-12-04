@@ -25,7 +25,9 @@ jobs:
         run: |
           set -e
           for f in alpine/build.sh $(find alpine/overlay -type f); do
-            head -n1 "$f" | grep -qE '^#!.*(sh|bash)' && bash -n "$f"
+            if head -n1 "$f" | grep -qE '^#!.*(sh|bash)'; then
+              bash -n "$f"
+            fi
           done
 
       - name: Build tweaked ChessOS
