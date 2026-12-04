@@ -153,6 +153,8 @@ static bool shift_held = false;
 static bool next_byte_is_extended = false;
 
 static void handle_keyboard_byte(u8 byte) {
+    // Ignore common controller/device responses that may appear in stream.
+    if (byte == 0xFA || byte == 0xAA || byte == 0xEE || byte == 0xFE || byte == 0xFC) return;
     if (byte == SCANCODE_EXTENDED) {
         next_byte_is_extended = true;
         return;
