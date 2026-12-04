@@ -1,33 +1,331 @@
 #!/bin/sh
-# wifi scan | wifi "SSID" "password" | wifi off
+# Wi-Fi helper for the Alpine toolbox.
+# Supports numbered scan results, hidden password input, MAC spoofing.
+
 IF=${WIFI_IF:-wlan0}
-case "${1:-}" in
-scan)
-    ip link set "$IF" up 2>/dev/null
-    iw dev "$IF" scan 2>/dev/null | awk '/SSID:/{sub(/^[[:space:]]*SSID: /,""); print}'
-    ;;
-off|down)
-    killall wpa_supplicant 2>/dev/null
-    ip link set "$IF" down 2>/dev/null
-    echo "wifi off"
-    ;;
-connect|up|"")
-    SSID="${2:-$1}"
-    PASS="${3:-}"
-    if [ -z "$SSID" ] || [ -z "$PASS" ]; then
-        echo 'usage: wifi "SSID" "password"   |   wifi scan   |   wifi off'
-        exit 1
+CACHE_SCAN=/tmp/wifi_scan.list
+CACHE_MAC=/tmp/wifi_mac.orig
+WPA_DIR=/etc/wpa_supplicant
+WPA_CONF="$WPA_DIR/wpa_supplicant.conf"
+
+usage() {
+    cat <<EOF
+usage:
+  wifi scan                       scan networks (numbered list)
+  wifi list                       show last scan list
+  wifi connect <N|SSID> [pass]    connect by number or SSID
+  wifi "SSID" [password]          connect (password asked hidden if omitted)
+  wifi open <N|SSID>              connect to open network
+  wifi status                     current Wi-Fi status
+  wifi saved                      show saved config (SSID)
+  wifi forget                     remove saved config
+  wifi off | on                   disable/enable Wi-Fi radio
+  wifi mac                        show current/original MAC
+  wifi mac random                 set random MAC (spoof)
+  wifi mac <XX:XX:XX:XX:XX:XX>    set specific MAC
+  wifi mac original               restore original MAC
+  wifi iface [name]               show/set interface (default: $IF)
+  wifi menu                       interactive menu
+
+Tips:
+  - SSID can contain spaces: wifi "My Home" "my pass"
+  - Password can be pasted at the hidden prompt (input is not echoed).
+  - Use number from "wifi scan": wifi connect 2
+EOF
+}
+
+err() { echo "wifi: $*" >&2; }
+
+is_mac() {
+    echo "$1" | grep -qiE '^([0-9A-F]{2}:){5}[0-9A-F]{2}$'
+}
+
+ensure_if() {
+    ip link show "$IF" >/dev/null 2>&1 || { err "interface '$IF' not found (try: wifi iface wlan0)"; return 1; }
+}
+
+cur_mac() {
+    ip link show "$IF" 2>/dev/null | awk '/link\/ether/{print $2; exit}'
+}
+
+save_orig_mac() {
+    [ -s "$CACHE_MAC" ] && return 0
+    _m=$(cur_mac)
+    [ -n "$_m" ] && echo "$_m" > "$CACHE_MAC"
+}
+
+gen_random_mac() {
+    _r=$(hexdump -n 5 -e '5/1 ":%02x"' /dev/urandom 2>/dev/null)
+    if [ -z "$_r" ]; then
+        _r=$(awk 'BEGIN{srand(); for(i=0;i<5;i++) printf ":%02x", int(rand()*256)}')
     fi
-    mkdir -p /etc/wpa_supplicant
-    wpa_passphrase "$SSID" "$PASS" > /etc/wpa_supplicant/wpa_supplicant.conf
-    ip link set "$IF" up
-    killall wpa_supplicant 2>/dev/null
-    wpa_supplicant -B -i "$IF" -c /etc/wpa_supplicant/wpa_supplicant.conf
-    dhcpcd -q "$IF" 2>/dev/null &
-    echo "connecting to $SSID ..."
-    ;;
-*)
-    echo 'usage: wifi "SSID" "password"   |   wifi scan   |   wifi off'
-    exit 1
-    ;;
+    echo "02$_r"
+}
+
+cmd_scan() {
+    ensure_if || return 1
+    ip link set "$IF" up 2>/dev/null || true
+    echo "Scanning on $IF ..."
+    iw dev "$IF" scan 2>/dev/null | awk '
+        /^BSS / { if(bss!=""){emit()} bss=$2; gsub(/\(.*/,"",bss); sig=""; sec="open"; ssid="" }
+        /signal:/ { sig=$2" "$3 }
+        /SSID:/ { sub(/^[[:space:]]*SSID: /,""); ssid=$0 }
+        /RSN:/ { sec="WPA2/WPA3" }
+        /WPA:/ { if(sec=="open") sec="WPA" }
+        function emit() {
+            if(ssid=="") ssid="<hidden>"
+            gsub(/\t/," ",ssid)
+            printf "%s\t%s\t%s\t%s\n", bss, sig, sec, ssid
+        }
+        END { if(bss!="") emit() }
+    ' | sort -t"	" -k4,4 -u > "$CACHE_SCAN.raw"
+
+    awk -F'	' '!seen[$4]++ {print}' "$CACHE_SCAN.raw" > "$CACHE_SCAN"
+
+    if [ ! -s "$CACHE_SCAN" ]; then
+        iw dev "$IF" scan 2>/dev/null | awk '/SSID:/{sub(/^[[:space:]]*SSID: /,""); if($0!="") print}' | sort -u > "$CACHE_SCAN.simple"
+        if [ -s "$CACHE_SCAN.simple" ]; then
+            _n=0
+            : > "$CACHE_SCAN"
+            while IFS= read -r _s; do
+                _n=$((_n+1))
+                printf "?\t?\t?\t%s\n" "$_s" >> "$CACHE_SCAN"
+            done < "$CACHE_SCAN.simple"
+        fi
+    fi
+
+    if [ ! -s "$CACHE_SCAN" ]; then
+        echo "(no networks found)"
+        return 1
+    fi
+
+    echo ""
+    printf '%-4s %-6s %-10s %s\n' "N" "SIG" "SEC" "SSID"
+    printf '%-4s %-6s %-10s %s\n' "--" "---" "---" "----"
+    _n=0
+    while IFS='	' read -r _bss _sig _sec _ssid; do
+        _n=$((_n+1))
+        printf '%-4s %-6s %-10s %s\n' "${_n})" "$_sig" "$_sec" "$_ssid"
+    done < "$CACHE_SCAN"
+    echo ""
+    echo "Use: wifi connect <N>   or   wifi connect \"SSID\" \"password\""
+}
+
+cmd_list() {
+    if [ ! -s "$CACHE_SCAN" ]; then
+        echo "(no scan cache - run: wifi scan)"; return 1
+    fi
+    printf '%-4s %-6s %-10s %s\n' "N" "SIG" "SEC" "SSID"
+    _n=0
+    while IFS='	' read -r _bss _sig _sec _ssid; do
+        _n=$((_n+1))
+        printf '%-4s %-6s %-10s %s\n' "${_n})" "$_sig" "$_sec" "$_ssid"
+    done < "$CACHE_SCAN"
+}
+
+resolve_ssid() {
+    _in="$1"
+    [ -n "$_in" ] || { err "missing SSID/number"; return 1; }
+    case "$_in" in
+        ''|*[!0-9]*) echo "$_in"; return 0 ;;
+        *)
+            if [ -s "$CACHE_SCAN" ]; then
+                _s=$(awk -F'	' -v n="$_in" 'NR==n{print $4; exit}' "$CACHE_SCAN")
+                if [ -n "$_s" ]; then
+                    echo "$_s"
+                    return 0
+                fi
+            fi
+            echo "$_in"
+            return 0
+            ;;
+    esac
+}
+
+ask_pass() {
+    _ssid="$1"
+    printf 'Password for "%s" (hidden, paste OK): ' "$_ssid" >&2
+    stty -echo 2>/dev/null || true
+    IFS= read -r _p
+    stty echo 2>/dev/null || true
+    echo "" >&2
+    echo "$_p"
+}
+
+connect_wifi() {
+    _ssid="$1"
+    _pass="$2"
+    _open="$3"
+    ensure_if || return 1
+    mkdir -p "$WPA_DIR"
+
+    if [ "$_open" = "1" ]; then
+        cat > "$WPA_CONF" <<EOF
+network={
+    ssid="$_ssid"
+    key_mgmt=NONE
+}
+EOF
+    else
+        if [ -z "$_pass" ]; then
+            _pass=$(ask_pass "$_ssid")
+        fi
+        if [ -z "$_pass" ]; then
+            err "empty password (use 'wifi open ...' for open networks)"
+            return 1
+        fi
+        if ! wpa_passphrase "$_ssid" "$_pass" > "$WPA_CONF" 2>/tmp/wifi_wpa.err; then
+            err "bad password/SSID (min 8 chars for WPA2)"
+            cat /tmp/wifi_wpa.err >&2 2>/dev/null
+            return 1
+        fi
+    fi
+
+    ip link set "$IF" up 2>/dev/null || true
+    killall wpa_supplicant 2>/dev/null || true
+    wpa_supplicant -B -i "$IF" -c "$WPA_CONF" >/tmp/wifi_wpa.log 2>&1 || {
+        err "wpa_supplicant failed (see /tmp/wifi_wpa.log)"
+        return 1
+    }
+    killall dhcpcd 2>/dev/null || true
+    dhcpcd -q "$IF" >/tmp/wifi_dhcpcd.log 2>&1 &
+    echo "Connecting to: $_ssid"
+    echo "Interface: $IF  MAC: $(cur_mac)"
+    echo "DHCP running... check: wifi status"
+}
+
+cmd_status() {
+    ensure_if || return 1
+    echo "Interface: $IF"
+    echo "MAC: $(cur_mac)"
+    if [ -s "$CACHE_MAC" ]; then echo "Original MAC: $(cat "$CACHE_MAC")"; fi
+    echo "--- link ---"
+    ip link show "$IF" 2>/dev/null | awk 'NR<=2{print}'
+    echo "--- wifi ---"
+    iw dev "$IF" link 2>/dev/null | sed 's/^/  /'
+    echo "--- ip ---"
+    ip -4 addr show "$IF" 2>/dev/null | awk '/inet /{print "  ip: " $2}'
+    ip route 2>/dev/null | awk '/default/{print "  gw: " $3}'
+    echo "--- dns ---"
+    awk '/^nameserver/{print "  " $0}' /etc/resolv.conf 2>/dev/null
+}
+
+cmd_mac() {
+    ensure_if || return 1
+    _action="${1:-show}"
+    case "$_action" in
+        show|"")
+            echo "Current MAC:  $(cur_mac)"
+            [ -s "$CACHE_MAC" ] && echo "Original MAC: $(cat "$CACHE_MAC")"
+            ;;
+        random)
+            save_orig_mac
+            _new=$(gen_random_mac)
+            ip link set "$IF" down 2>/dev/null
+            if ip link set dev "$IF" address "$_new" 2>/dev/null; then
+                ip link set "$IF" up 2>/dev/null
+                echo "MAC changed: $(cur_mac) (random)"
+                echo "Original saved: $(cat "$CACHE_MAC")"
+            else
+                ip link set "$IF" up 2>/dev/null
+                err "failed to change MAC (driver may not support it)"
+                return 1
+            fi
+            ;;
+        original|restore)
+            if [ ! -s "$CACHE_MAC" ]; then
+                err "no original MAC saved"; return 1
+            fi
+            _orig=$(cat "$CACHE_MAC")
+            ip link set "$IF" down 2>/dev/null
+            ip link set dev "$IF" address "$_orig" 2>/dev/null
+            ip link set "$IF" up 2>/dev/null
+            echo "MAC restored: $(cur_mac)"
+            ;;
+        *)
+            if is_mac "$_action"; then
+                save_orig_mac
+                ip link set "$IF" down 2>/dev/null
+                if ip link set dev "$IF" address "$_action" 2>/dev/null; then
+                    ip link set "$IF" up 2>/dev/null
+                    echo "MAC set: $(cur_mac)"
+                    [ -s "$CACHE_MAC" ] && echo "Original: $(cat "$CACHE_MAC")"
+                else
+                    ip link set "$IF" up 2>/dev/null
+                    err "failed to set MAC"
+                    return 1
+                fi
+            else
+                err "usage: wifi mac [random|original|XX:XX:XX:XX:XX:XX]"
+                return 1
+            fi
+            ;;
+    esac
+}
+
+cmd_saved() {
+    if [ -f "$WPA_CONF" ]; then
+        echo "Saved config: $WPA_CONF"
+        awk -F= '/ssid=/{gsub(/"/,"",$2); print "  SSID: " $2}' "$WPA_CONF"
+    else
+        echo "No saved Wi-Fi config."
+    fi
+}
+
+cmd_forget() {
+    rm -f "$WPA_CONF"
+    echo "Saved Wi-Fi config removed."
+}
+
+cmd_menu() {
+    echo "Wi-Fi menu ($IF)"
+    echo "  1) Scan"
+    echo "  2) Connect by number"
+    echo "  3) Connect by SSID (hidden password)"
+    echo "  4) Status"
+    echo "  5) MAC: show"
+    echo "  6) MAC: random (spoof)"
+    echo "  7) MAC: restore original"
+    echo "  8) Wi-Fi off"
+    echo "  0) Exit"
+    printf "Choose: "
+    read -r _c
+    case "$_c" in
+        1) cmd_scan ;;
+        2) cmd_list; printf "Number: "; read -r _n; [ -n "$_n" ] && { _s=$(resolve_ssid "$_n"); connect_wifi "$_s" "" "0"; } ;;
+        3) printf "SSID: "; IFS= read -r _s; [ -n "$_s" ] && connect_wifi "$_s" "" "0" ;;
+        4) cmd_status ;;
+        5) cmd_mac show ;;
+        6) cmd_mac random ;;
+        7) cmd_mac original ;;
+        8) killall wpa_supplicant dhcpcd 2>/dev/null; ip link set "$IF" down 2>/dev/null; echo "wifi off" ;;
+        0|"") ;;
+        *) err "unknown choice" ;;
+    esac
+}
+
+case "${1:-}" in
+    scan)       cmd_scan ;;
+    list|ls)    cmd_list ;;
+    connect)    shift; _s=$(resolve_ssid "${1:-}") || exit 1; shift; connect_wifi "$_s" "${1:-}" "0" ;;
+    open)       shift; _s=$(resolve_ssid "${1:-}") || exit 1; connect_wifi "$_s" "" "1" ;;
+    status|st)  cmd_status ;;
+    saved)      cmd_saved ;;
+    forget)     cmd_forget ;;
+    off|down)   killall wpa_supplicant dhcpcd 2>/dev/null; ip link set "$IF" down 2>/dev/null; echo "wifi off" ;;
+    on|up)      ensure_if && ip link set "$IF" up 2>/dev/null && echo "wifi on ($IF)" ;;
+    mac)        shift; cmd_mac "${1:-show}" ;;
+    iface)      shift; if [ -n "${1:-}" ]; then IF="$1"; echo "interface: $IF (export WIFI_IF=$IF to persist)"; else echo "interface: $IF"; fi ;;
+    menu|m)     cmd_menu ;;
+    help|-h|--help|"") usage ;;
+    *)
+        if [ -f "$CACHE_SCAN" ] && echo "$1" | grep -qE '^[0-9]+$'; then
+            _s=$(resolve_ssid "$1")
+            shift
+            connect_wifi "$_s" "${1:-}" "0"
+        else
+            _s="$1"; shift
+            connect_wifi "$_s" "${1:-}" "0"
+        fi
+        ;;
 esac

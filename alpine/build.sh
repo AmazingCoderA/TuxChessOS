@@ -91,6 +91,7 @@ else
         bluez bluez-tools \
         w3m aria2 mpg123 libcaca libcaca-apps \
         font-terminus font-unifont font-dejavu fontconfig \
+        gnuchess \
         linux-firmware-none linux-lts
     tar -czf "$CACHE_TAR" -C "$WORK" basefs
 fi
@@ -101,6 +102,18 @@ cp -a "$BASEFS" "$ROOTFS"
 cp -a "$ROOT/alpine/overlay/." "$ROOTFS/"
 find "$ROOTFS/usr/local/bin" -type f -exec chmod +x {} +
 chmod +x "$ROOTFS/etc/init.d/startup"
+
+# Minimal /dev nodes so busybox init can open console before devtmpfs mounts.
+mkdir -p "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/run"
+mknod -m 600 "$ROOTFS/dev/console" c 5 1 2>/dev/null || true
+mknod -m 666 "$ROOTFS/dev/null"    c 1 3 2>/dev/null || true
+mknod -m 666 "$ROOTFS/dev/tty"     c 5 0 2>/dev/null || true
+mknod -m 620 "$ROOTFS/dev/tty1"    c 4 1 2>/dev/null || true
+
+# Hotkey helper (Super+Enter / Alt+Tab / Super+arrows to switch tty1<->tty2).
+if command -v gcc >/dev/null 2>&1; then
+    gcc -static -O2 -s -o "$ROOTFS/usr/local/bin/hotkeys" "$ROOT/alpine/tools/hotkeys.c" || true
+fi
 
 # Kernel goes next to the bootloader, not inside the initramfs.
 cp "$ROOTFS/boot/vmlinuz-lts" "$BOOT_DIR/vmlinuz"

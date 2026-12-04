@@ -9,7 +9,7 @@ cat <<'EOF'
   wifi "SSID" "пароль"  подключиться к Wi‑Fi (wifi scan — список сетей)
   net status|renew  состояние/перезапуск провода (eth0 — DHCP сам)
   brightness 50|+10|-10  яркость экрана в процентах
-  bt on|scan|pair MAC  Bluetooth (включить, найти, подключить)
+  bt scan | bt pair 2 | bt connect 2 | bt battery 2 | bt menu  Bluetooth (включить, найти, подключить)
   web URL           консольный браузер (w3m, HTTPS)
   torrent MAGNET|URL  скачать торрент (aria2, лёгкий)
   audio FILE        аудио в консоли (mpg123)
@@ -31,7 +31,7 @@ cat <<'EOF'
   wifi "SSID" "pass"  connect to Wi-Fi (wifi scan — list networks)
   net status|renew  wired status / renew (eth0 uses DHCP automatically)
   brightness 50|+10|-10  screen brightness in percent
-  bt on|scan|pair MAC  Bluetooth (power, scan, connect)
+  bt scan | bt pair 2 | bt connect 2 | bt battery 2 | bt menu  Bluetooth (power, scan, connect)
   web URL           console browser (w3m, HTTPS)
   torrent MAGNET|URL  download a torrent (tiny aria2)
   audio FILE        console audio (mpg123)

@@ -1,31 +1,155 @@
 #!/bin/sh
-# Minimal Bluetooth preset. `bt on`, `bt scan`, `bt pair MAC`, `bt off`.
+# Bluetooth helper for the Alpine toolbox.
+# Select by number (from scan/list), by MAC, or by name.
+
+CACHE_SCAN=/tmp/bt_scan.list
+CACHE_KNOWN=/tmp/bt_known.list
+
+usage() {
+    cat <<'EOF'
+usage:
+  bt on | off | status
+  bt scan [sec]              scan and show numbered list (default 8 sec)
+  bt list                    show known/paired devices (numbered)
+  bt pair <N|MAC|name>       pair + trust + connect
+  bt connect <N|MAC|name>    connect
+  bt disconnect [N|MAC|name] disconnect (or all connected)
+  bt remove <N|MAC|name>     unpair/remove
+  bt info <N|MAC|name>       device info
+  bt battery <N|MAC|name>    battery level (if reported)
+  bt name <alias>            set controller name
+  bt menu                    interactive menu
+
+Examples:
+  bt scan
+  bt pair 2
+  bt connect 1
+  bt battery 1
+  bt battery "My Headphones"
+EOF
+}
+
+err() { echo "bt: $*" >&2; }
+ensure_ctl() { command -v bluetoothctl >/dev/null 2>&1 || { err "bluetoothctl not found"; return 1; }; }
+power_on() { ensure_ctl || return 1; bluetoothctl power on >/dev/null 2>&1 || { err "no Bluetooth controller"; return 1; }; }
+is_mac() { echo "$1" | grep -qiE '^([0-9A-F]{2}:){5}[0-9A-F]{2}$'; }
+lower() { echo "$1" | tr 'A-Z' 'a-z'; }
+
+save_list() {
+    _cache="$1"; : > "$_cache"; _n=0
+    while IFS= read -r _line; do
+        _mac=$(echo "$_line" | awk '{print $2}')
+        _name=$(echo "$_line" | cut -d' ' -f3-)
+        [ -n "$_mac" ] || continue
+        is_mac "$_mac" || continue
+        grep -qi "^$_mac	" "$_cache" 2>/dev/null && continue
+        _n=$((_n+1))
+        printf '%s\t%s\n' "$_mac" "$_name" >> "$_cache"
+        printf '%2d) %s  %s\n' "$_n" "$_mac" "$_name"
+    done
+    [ "$_n" -gt 0 ] || echo "(no devices)"
+}
+
+show_cache() {
+    _cache="$1"
+    [ -s "$_cache" ] || { echo "(empty - run: bt scan or bt list)"; return 1; }
+    _n=0
+    while IFS='	' read -r _mac _name; do [ -n "$_mac" ] || continue; _n=$((_n+1)); printf '%2d) %s  %s\n' "$_n" "$_mac" "$_name"; done < "$_cache"
+}
+
+resolve_target() {
+    _in="$1"; _cache="$2"
+    [ -n "$_in" ] || { err "missing device (number, MAC, or name)"; return 1; }
+    if is_mac "$_in"; then echo "$_in" | tr 'a-f' 'A-F'; return 0; fi
+    case "$_in" in
+        ''|*[!0-9]*) ;;
+        *)
+            for _c in "$_cache" "$CACHE_SCAN" "$CACHE_KNOWN"; do
+                [ -s "$_c" ] || continue
+                _mac=$(awk -F'\t' -v n="$_in" 'NR==n{print $1; exit}' "$_c")
+                [ -n "$_mac" ] && { echo "$_mac"; return 0; }
+            done
+            err "no device #$_in (run: bt scan or bt list)"; return 1 ;;
+    esac
+    for _c in "$_cache" "$CACHE_SCAN" "$CACHE_KNOWN"; do
+        [ -s "$_c" ] || continue
+        _mac=$(awk -F'\t' -v q="$(lower "$_in")" 'tolower($2) ~ q {print $1; exit}' "$_c")
+        [ -n "$_mac" ] && { echo "$_mac"; return 0; }
+    done
+    _mac=$(bluetoothctl devices 2>/dev/null | awk -v q="$(lower "$_in")" 'tolower($0) ~ q {print $2; exit}')
+    [ -n "$_mac" ] && { echo "$_mac"; return 0; }
+    err "device not found: $_in"; return 1
+}
+
+get_battery() {
+    _mac="$1"
+    _info=$(bluetoothctl info "$_mac" 2>/dev/null)
+    _b=$(echo "$_info" | awk -F'[()]' '/Battery Percentage/{gsub(/[^0-9]/,"",$2); if($2!="") print $2; exit}')
+    [ -n "$_b" ] && { echo "${_b}%"; return 0; }
+    _b=$(echo "$_info" | awk '/Battery Percentage/{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+$/){print $i; exit}}')
+    [ -n "$_b" ] && { echo "${_b}%"; return 0; }
+    echo "unknown (device did not report battery)"; return 1
+}
+
+cmd_status() { ensure_ctl || return 1; bluetoothctl show 2>/dev/null | awk -F': ' '/Name:/{print "Name: "$2} /Powered:/{print "Powered: "$2} /Discoverable:/{print "Discoverable: "$2} /Pairable:/{print "Pairable: "$2} /Discovering:/{print "Scanning: "$2}'; }
+cmd_scan() {
+    ensure_ctl || return 1; power_on || return 1
+    _sec="${1:-8}"; case "$_sec" in ''|*[!0-9]*) _sec=8 ;; esac
+    [ "$_sec" -lt 2 ] && _sec=2; [ "$_sec" -gt 60 ] && _sec=60
+    echo "Scanning for ${_sec}s..."
+    bluetoothctl --timeout "$_sec" scan on >/tmp/bt_scan.raw 2>&1 || true
+    bluetoothctl devices 2>/dev/null | sort -u > /tmp/bt_scan.devices
+    echo ""; echo "Found devices:"; save_list "$CACHE_SCAN" < /tmp/bt_scan.devices
+    echo ""; echo "Use: bt pair <N> | bt connect <N> | bt info <N> | bt battery <N>"
+}
+cmd_list() {
+    ensure_ctl || return 1; power_on >/dev/null 2>&1 || true
+    echo "Known/paired devices:"; bluetoothctl devices 2>/dev/null | sort -u > /tmp/bt_known.devices
+    save_list "$CACHE_KNOWN" < /tmp/bt_known.devices
+    echo ""; echo "Paired:"; bluetoothctl devices Paired 2>/dev/null | awk '{mac=$2; $1=""; $2=""; sub(/^  /,""); printf "  * %s  %s\n", mac, $0}' || true
+}
+cmd_pair() { ensure_ctl || return 1; power_on || return 1; _mac=$(resolve_target "$1" "$CACHE_SCAN") || return 1; echo "Pairing $_mac ..."; bluetoothctl agent on >/dev/null 2>&1 || true; bluetoothctl default-agent >/dev/null 2>&1 || true; bluetoothctl pair "$_mac" 2>&1 | tail -n 20; bluetoothctl trust "$_mac" >/dev/null 2>&1 || true; bluetoothctl connect "$_mac" 2>&1 | tail -n 20; echo "Done. Check: bt info $_mac"; }
+cmd_connect() { ensure_ctl || return 1; power_on || return 1; _mac=$(resolve_target "$1" "$CACHE_KNOWN") || return 1; echo "Connecting $_mac ..."; bluetoothctl connect "$_mac" 2>&1 | tail -n 20; }
+cmd_disconnect() {
+    ensure_ctl || return 1
+    if [ -n "$1" ]; then _mac=$(resolve_target "$1" "$CACHE_KNOWN") || return 1; bluetoothctl disconnect "$_mac" 2>&1 | tail -n 20
+    else bluetoothctl devices Connected 2>/dev/null | awk '{print $2}' | while IFS= read -r _m; do [ -n "$_m" ] && bluetoothctl disconnect "$_m" 2>&1 | tail -n 10; done; fi
+}
+cmd_remove() { ensure_ctl || return 1; _mac=$(resolve_target "$1" "$CACHE_KNOWN") || return 1; bluetoothctl remove "$_mac" 2>&1 | tail -n 10; }
+cmd_info() { ensure_ctl || return 1; _mac=$(resolve_target "$1" "$CACHE_KNOWN") || return 1; bluetoothctl info "$_mac" 2>/dev/null; echo "---"; echo "Battery: $(get_battery "$_mac")"; }
+cmd_battery() { ensure_ctl || return 1; _mac=$(resolve_target "$1" "$CACHE_KNOWN") || return 1; _name=$(bluetoothctl info "$_mac" 2>/dev/null | awk -F': ' '/Name:/{print $2; exit}'); [ -n "$_name" ] || _name="$_mac"; echo "$_name: $(get_battery "$_mac")"; }
+cmd_menu() {
+    ensure_ctl || return 1; power_on || return 1
+    echo "Bluetooth menu"; echo "  1) Scan  2) List  3) Pair  4) Connect  5) Disconnect  6) Battery  7) Info  8) Status  0) Exit"
+    printf "Choose: "; read -r _c
+    case "$_c" in
+        1) printf "Seconds [8]: "; read -r _s; cmd_scan "${_s:-8}" ;;
+        2) cmd_list ;;
+        3) cmd_scan 8; printf "Number/MAC/name to pair: "; read -r _t; [ -n "$_t" ] && cmd_pair "$_t" ;;
+        4) cmd_list; printf "Number/MAC/name: "; read -r _t; [ -n "$_t" ] && cmd_connect "$_t" ;;
+        5) printf "Number/MAC/name (empty=all): "; read -r _t; cmd_disconnect "$_t" ;;
+        6) cmd_list; printf "Number/MAC/name: "; read -r _t; [ -n "$_t" ] && cmd_battery "$_t" ;;
+        7) cmd_list; printf "Number/MAC/name: "; read -r _t; [ -n "$_t" ] && cmd_info "$_t" ;;
+        8) cmd_status ;; 0|"") ;; *) err "unknown choice" ;;
+    esac
+}
+
 case "${1:-}" in
-on)
-    bluetoothctl power on >/dev/null 2>&1 || { echo "no Bluetooth controller"; exit 1; }
-    echo "bluetooth on"
-    ;;
-off)
-    bluetoothctl power off >/dev/null 2>&1
-    echo "bluetooth off"
-    ;;
-scan)
-    bluetoothctl power on >/dev/null 2>&1
-    echo "scanning for 8 seconds ..."
-    (sleep 8; bluetoothctl scan off >/dev/null 2>&1) &
-    bluetoothctl scan on 2>/dev/null | awk '/Device /{print}'
-    ;;
-pair)
-    [ -n "${2:-}" ] || { echo 'usage: bt pair MAC'; exit 1; }
-    bluetoothctl power on >/dev/null 2>&1
-    bluetoothctl agent on >/dev/null 2>&1
-    bluetoothctl default-agent >/dev/null 2>&1
-    bluetoothctl pair "$2" 2>/dev/null
-    bluetoothctl trust "$2" >/dev/null 2>&1
-    bluetoothctl connect "$2" 2>/dev/null
-    ;;
-*)
-    echo 'usage: bt on | off | scan | pair MAC'
-    exit 1
-    ;;
+    on) power_on && echo "bluetooth on" ;;
+    off) ensure_ctl && bluetoothctl power off >/dev/null 2>&1; echo "bluetooth off" ;;
+    status) cmd_status ;;
+    scan) cmd_scan "${2:-8}" ;;
+    list|devices|ls) cmd_list ;;
+    pair) cmd_pair "${2:-}" ;;
+    connect|con) cmd_connect "${2:-}" ;;
+    disconnect|dis) cmd_disconnect "${2:-}" ;;
+    remove|rm|unpair) cmd_remove "${2:-}" ;;
+    info) cmd_info "${2:-}" ;;
+    battery|bat) cmd_battery "${2:-}" ;;
+    name) shift; [ -n "$*" ] && bluetoothctl system-alias "$*" >/dev/null 2>&1 && echo "name set: $*" || { err "usage: bt name <alias>"; exit 1; } ;;
+    menu|m) cmd_menu ;;
+    help|-h|--help|"") usage ;;
+    *)
+        if echo "$1" | grep -qE '^[0-9]+$' || is_mac "$1"; then cmd_connect "$1"
+        else usage; exit 1; fi ;;
 esac

@@ -1,10 +1,11 @@
 #!/bin/sh
-# Runs once, before the login prompt. Everything here is ring-0 Linux
-# functionality provided by the kernel; we only wire it up.
-mount -t proc proc /proc
-mount -t sysfs sysfs /sys
+# Runs once, before the login prompt.
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
 mount -t devtmpfs devtmpfs /dev 2>/dev/null || mdev -s
-mkdir -p /run /var/run /var/log /tmp /etc/wpa_supplicant
+mkdir -p /run /var/run /var/log /tmp /etc/wpa_supplicant /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t tmpfs tmpfs /dev/shm 2>/dev/null
 
 # Language chosen from the boot menu (lang=ru / lang=en).
 for p in $(cat /proc/cmdline 2>/dev/null); do
@@ -16,3 +17,8 @@ done
 ip link set lo up 2>/dev/null
 # Wired network: automatic, no command needed.
 dhcpcd -q eth0 2>/dev/null &
+
+# Hotkeys: Super+Enter / Alt+Tab / Super+arrows switch tty1 (chess) <-> tty2 (terminal)
+if [ -x /usr/local/bin/hotkeys ]; then
+    /usr/local/bin/hotkeys >/dev/null 2>&1 &
+fi
