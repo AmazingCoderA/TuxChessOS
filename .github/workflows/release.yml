@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq nasm binutils g++ make python3 \
-            xorriso syslinux syslinux-common syslinux-utils isolinux cpio gzip
+            xorriso syslinux syslinux-common syslinux-utils isolinux cpio gzip xz-utils
 
       # Base Alpine rootfs is the slow part. Cache it between runs; our own
       # overlay is applied after the cache is restored, so tweaks always land.

@@ -19,7 +19,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq nasm binutils g++ make python3 \
-            xorriso syslinux syslinux-common syslinux-utils isolinux cpio gzip
+            xorriso syslinux syslinux-common syslinux-utils isolinux cpio gzip xz-utils
 
       - name: Check shell scripts
         run: |
