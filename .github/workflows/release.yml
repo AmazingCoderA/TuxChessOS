@@ -70,6 +70,7 @@ jobs:
           else
             TAG="manual-${GITHUB_RUN_NUMBER}"
           fi
+          gh release delete "$TAG" --yes >/dev/null 2>&1 || true
           gh release create "$TAG" dist/* \
             --title "ChessOS remix — $TAG" \
             --notes-file README.md
