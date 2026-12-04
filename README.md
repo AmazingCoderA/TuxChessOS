@@ -1,5 +1,7 @@
 # ChessOS Remix — two tweaked builds
 
+**Russian version:** [README.ru.md](README.ru.md)
+
 Two images, both built from source with GitHub Actions:
 
 | Build | What it is |
@@ -40,7 +42,7 @@ Small initramfs-based Alpine (~64 MB class image, terminal mode, auto-login as r
   | `wifi "SSID" "pass"`, `wifi scan`, `wifi off` | Wi-Fi setup |
   | `net status|renew|off` | wired network status |
   | `brightness 50|+10|-10` | screen brightness |
-  | `bt on|scan|pair MAC` | basic Bluetooth preset |
+  | `bt on`, `bt off`, `bt scan`, `bt pair MAC` | basic Bluetooth preset (on/off = power toggle, offline module) |
   | `web https://…` | console browser (`w3m`, HTTPS enabled) |
   | `torrent "magnet:…"` | lightweight torrent downloader (`aria2`) |
   | `audio file.mp3` | console audio (`mpg123`) |
