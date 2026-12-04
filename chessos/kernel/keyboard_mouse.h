@@ -25,4 +25,10 @@ void check_keyboard_and_mouse();
 bool next_input_event(InputEvent* event);//false if nothing happened
 int mouse_x();
 int mouse_y();
-bool mouse_has_moved(); 
+bool mouse_has_moved();
+
+// Public wrappers so the USB HID driver can push its reports into the same
+// keyboard/mouse queue that the PS/2 driver uses.
+void keyboard_queue_key(Key key, char character);
+void mouse_queue_move(int dx, int dy);
+void mouse_queue_button(int button, bool down); 

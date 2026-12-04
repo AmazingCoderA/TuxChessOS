@@ -256,6 +256,25 @@ bool mouse_has_moved() {
     return moved;
 }
 
+void keyboard_queue_key(Key key, char character) {
+    add_key_event(key, character);
+}
+
+void mouse_queue_move(int dx, int dy) {
+    pointer_x = clamp_int(pointer_x + dx, 0, CANVAS_WIDTH - 1);
+    pointer_y = clamp_int(pointer_y + dy, 0, CANVAS_HEIGHT - 1);
+    pointer_moved = true;
+}
+
+void mouse_queue_button(int button, bool down) {
+    bool was_down = (buttons_down & button) != 0;
+    bool is_down = down;
+    if (is_down && !was_down) add_mouse_event(EVENT_MOUSE_PRESS, button);
+    if (!is_down && was_down) add_mouse_event(EVENT_MOUSE_RELEASE, button);
+    if (is_down) buttons_down |= button;
+    else buttons_down &= ~button;
+}
+
 //polling
 void setup_keyboard_and_mouse() {
     send_command(COMMAND_DISABLE_KEYBOARD);

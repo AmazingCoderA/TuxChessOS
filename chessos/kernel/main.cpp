@@ -6,6 +6,7 @@
 #include "debug_log.h"
 #include "asset_files.h"
 #include "keyboard_mouse.h"
+#include "usb.h"
 #include "sound.h"
 #include "chess_rules.h"
 #include "chess_ai.h"
@@ -95,6 +96,9 @@ extern "C" __attribute__((section(".text.start"))) void kernel_start(BootInfo* b
     setup_asset_files((const u8*)(u64)boot_info->assets_address, boot_info->assets_size);
     debug_log("stage: keyboard\n");
     setup_keyboard_and_mouse();
+    debug_log("stage: usb\n");
+    usb_setup();
+    usb_hid_setup();
     debug_log("stage: serial\n");
     setup_serial_console();
     debug_log("stage: rules\n");
