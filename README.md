@@ -44,7 +44,7 @@ Small initramfs-based Alpine (~64 MB class image, terminal mode, auto-login as r
   | `web https://…` | console browser (`w3m`, HTTPS enabled) |
   | `torrent "magnet:…"` | lightweight torrent downloader (`aria2`) |
   | `audio file.mp3` | console audio (`mpg123`) |
-  | `video file.mp4` | console video (`mpv` + `libcaca`) |
+  | `video file.png` | console image viewer (`cacaview`); for video: `apk add mpv` |
   | `fonts` | list preinstalled fonts (Terminus, Unifont, DejaVu) |
   | `config` | show advanced/fine-tuning config files |
   | `clean` | clear apk cache, logs and `/tmp` |

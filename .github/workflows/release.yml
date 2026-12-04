@@ -45,13 +45,11 @@ jobs:
       - name: Build Alpine (tweaked)
         run: |
           WORKDIR="$RUNNER_TEMP/chessos-alpine-work" \
-          ROOTFS_CACHE="$RUNNER_TEMP/chessos-alpine-base.tar.gz" \
           bash alpine/build.sh alpine
 
       - name: Build combo (ChessOS + Alpine)
         run: |
           WORKDIR="$RUNNER_TEMP/chessos-alpine-work" \
-          ROOTFS_CACHE="$RUNNER_TEMP/chessos-alpine-base.tar.gz" \
           bash alpine/build.sh combo
 
       - name: Rename artifacts

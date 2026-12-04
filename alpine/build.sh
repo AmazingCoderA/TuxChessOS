@@ -82,7 +82,7 @@ else
         bluez bluez-tools \
         w3m aria2 mpg123 libcaca libcaca-apps \
         font-terminus font-unifont font-dejavu fontconfig \
-        linux-lts
+        linux-firmware-none linux-lts
     tar -czf "$CACHE_TAR" -C "$WORK" basefs
 fi
 
@@ -100,7 +100,7 @@ rm -rf "$ROOTFS/var/cache/apk/"* "$ROOTFS/tmp/"*
 
 # --------------------------------------------------------------- initramfs
 log "building initramfs"
-(cd "$ROOTFS" && find . -print0 | cpio --null -o -H newc | gzip -9 > "$BOOT_DIR/initramfs.gz")
+(cd "$ROOTFS" && find . -print0 | cpio --null -o -H newc | xz -T0 -6 > "$BOOT_DIR/initramfs.xz")
 
 # --------------------------------------------------------------- isolinux
 log "building bootable ISO"
@@ -125,19 +125,19 @@ MENU TITLE ChessOS / Alpine toolbox
 LABEL alpine
   MENU LABEL Alpine Linux (terminal, tweaked)
   KERNEL /boot/vmlinuz
-  INITRD /boot/initramfs.gz
+  INITRD /boot/initramfs.xz
   APPEND quiet init=/sbin/init
 
 LABEL alpine-en
   MENU LABEL Alpine Linux (English help)
   KERNEL /boot/vmlinuz
-  INITRD /boot/initramfs.gz
+  INITRD /boot/initramfs.xz
   APPEND quiet init=/sbin/init lang=en
 
 LABEL alpine-ru
   MENU LABEL Alpine Linux (Russian help)
   KERNEL /boot/vmlinuz
-  INITRD /boot/initramfs.gz
+  INITRD /boot/initramfs.xz
   APPEND quiet init=/sbin/init lang=ru
 EOF
 if [ "$VARIANT" = "combo" ]; then
