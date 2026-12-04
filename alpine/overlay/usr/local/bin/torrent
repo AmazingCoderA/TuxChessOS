@@ -1,0 +1,10 @@
+#!/bin/sh
+# Tiny torrent/magnet downloader based on aria2.
+[ -f /etc/advanced.conf ] && . /etc/advanced.conf
+DIR=${TORRENT_DIR:-/root/downloads}
+mkdir -p "$DIR"
+if [ -z "${1:-}" ]; then
+    echo 'usage: torrent "magnet:?xt=..."  |  torrent http://host/file.torrent'
+    exit 1
+fi
+exec aria2c --seed-time=0 --continue=true --dir="$DIR" "$@"

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lightweight cleanup: the simplified `cleaner`-style command.
+apk cache clean 2>/dev/null || true
+rm -rf /var/cache/apk/* /var/log/* /tmp/* /root/.cache/* 2>/dev/null || true
+echo "cleaned"

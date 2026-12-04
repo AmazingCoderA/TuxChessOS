@@ -1,0 +1,3 @@
+#!/bin/sh
+# Lists installed fonts (terminus, unifont, DejaVu Sans Mono are preinstalled).
+find /usr/share/fonts -type f 2>/dev/null | sed 's#.*/##' | sort -u

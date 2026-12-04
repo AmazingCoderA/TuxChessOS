@@ -1,0 +1,9 @@
+#!/bin/sh
+# Console browser. HTTPS works through curl/ca-certificates.
+[ -f /etc/advanced.conf ] && . /etc/advanced.conf
+BROWSER=${BROWSER:-w3m}
+if [ -z "${1:-}" ]; then
+    echo "usage: web https://example.com   (w3m keys: q=quit, Tab=links, /=search)"
+    exit 1
+fi
+exec "$BROWSER" "$@"

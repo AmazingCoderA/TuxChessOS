@@ -1,0 +1,33 @@
+#!/bin/sh
+# wifi scan | wifi "SSID" "password" | wifi off
+IF=${WIFI_IF:-wlan0}
+case "${1:-}" in
+scan)
+    ip link set "$IF" up 2>/dev/null
+    iw dev "$IF" scan 2>/dev/null | awk '/SSID:/{sub(/^[[:space:]]*SSID: /,""); print}'
+    ;;
+off|down)
+    killall wpa_supplicant 2>/dev/null
+    ip link set "$IF" down 2>/dev/null
+    echo "wifi off"
+    ;;
+connect|up|"")
+    SSID="${2:-$1}"
+    PASS="${3:-}"
+    if [ -z "$SSID" ] || [ -z "$PASS" ]; then
+        echo 'usage: wifi "SSID" "password"   |   wifi scan   |   wifi off'
+        exit 1
+    fi
+    mkdir -p /etc/wpa_supplicant
+    wpa_passphrase "$SSID" "$PASS" > /etc/wpa_supplicant/wpa_supplicant.conf
+    ip link set "$IF" up
+    killall wpa_supplicant 2>/dev/null
+    wpa_supplicant -B -i "$IF" -c /etc/wpa_supplicant/wpa_supplicant.conf
+    dhcpcd -q "$IF" 2>/dev/null &
+    echo "connecting to $SSID ..."
+    ;;
+*)
+    echo 'usage: wifi "SSID" "password"   |   wifi scan   |   wifi off'
+    exit 1
+    ;;
+esac

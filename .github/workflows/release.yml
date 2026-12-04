@@ -1,0 +1,77 @@
+name: Release (full build)
+
+# Full build runs only on version tags, so ordinary pushes don't burn Actions
+# minutes. A manual dispatch with "full build" is available as well.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: "Build both variants and publish a release"
+        type: boolean
+        default: true
+
+env:
+  ALPINE_VER: "3.23"
+  RAM_MB: "512"
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nasm binutils g++ make python3 \
+            xorriso syslinux syslinux-common syslinux-utils isolinux cpio gzip
+
+      # Base Alpine rootfs is the slow part. Cache it between runs; our own
+      # overlay is applied after the cache is restored, so tweaks always land.
+      - name: Cache Alpine base rootfs
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/chessos-alpine-work
+          key: alpine-base-${{ env.ALPINE_VER }}-${{ hashFiles('alpine/build.sh') }}
+
+      - name: Build ChessOS (tweaked)
+        run: make -C chessos -j2
+
+      - name: Build Alpine (tweaked)
+        run: |
+          WORKDIR="$RUNNER_TEMP/chessos-alpine-work" \
+          ROOTFS_CACHE="$RUNNER_TEMP/chessos-alpine-base.tar.gz" \
+          bash alpine/build.sh alpine
+
+      - name: Build combo (ChessOS + Alpine)
+        run: |
+          WORKDIR="$RUNNER_TEMP/chessos-alpine-work" \
+          ROOTFS_CACHE="$RUNNER_TEMP/chessos-alpine-base.tar.gz" \
+          bash alpine/build.sh combo
+
+      - name: Rename artifacts
+        run: |
+          mkdir -p dist
+          cp chessos/chessos.img dist/chessos-tweaked.img
+          cp chessos/chessos.iso dist/chessos-tweaked.iso
+          cp alpine/build.sh dist/ 2>/dev/null || true
+          sha256sum dist/* > dist/SHA256SUMS
+          ls -lh dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="manual-${GITHUB_RUN_NUMBER}"
+          fi
+          gh release create "$TAG" dist/* \
+            --title "ChessOS remix — $TAG" \
+            --notes-file README.md

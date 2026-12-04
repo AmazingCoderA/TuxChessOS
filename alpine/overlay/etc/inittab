@@ -1,0 +1,4 @@
+::sysinit:/bin/sh /etc/init.d/startup
+::respawn:/bin/login -f root
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

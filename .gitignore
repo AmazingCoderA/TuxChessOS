@@ -1,0 +1,14 @@
+# Build outputs (built on GitHub Actions, not committed)
+build/
+dist/
+*.iso
+*.img
+*.log
+__pycache__/
+*.pyc
+
+# Local editor/OS files
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,7 @@
+#!/bin/sh
+# lang en|ru  — switches the language of the mini help.
+[ -f /etc/advanced.conf ] && . /etc/advanced.conf
+case "${1:-}" in
+    en|ru) echo "$1" > /etc/.lang; echo "language: $1" ;;
+    *) cat /etc/.lang 2>/dev/null || echo "${LANG_MODE:-en}" ;;
+esac

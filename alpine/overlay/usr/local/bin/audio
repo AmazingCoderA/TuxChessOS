@@ -1,0 +1,4 @@
+#!/bin/sh
+# Super-light console audio player (mp3/ogg/wav through mpg123 + busybox).
+[ -f "${1:-}" ] || { echo 'usage: audio FILE.mp3'; exit 1; }
+exec mpg123 -q "$@"

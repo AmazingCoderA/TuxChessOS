@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs once, before the login prompt. Everything here is ring-0 Linux
+# functionality provided by the kernel; we only wire it up.
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || mdev -s
+mkdir -p /run /var/run /var/log /tmp /etc/wpa_supplicant
+
+# Language chosen from the boot menu (lang=ru / lang=en).
+for p in $(cat /proc/cmdline 2>/dev/null); do
+    case "$p" in
+        lang=*) /usr/local/bin/lang "${p#lang=}" >/dev/null 2>&1 ;;
+    esac
+done
+
+ip link set lo up 2>/dev/null
+# Wired network: automatic, no command needed.
+dhcpcd -q eth0 2>/dev/null &

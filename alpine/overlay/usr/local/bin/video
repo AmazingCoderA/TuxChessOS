@@ -1,0 +1,23 @@
+#!/bin/sh
+# Light console media viewer. The tiny base image ships libcaca's `cacaview`
+# for images; install mpv with `apk add mpv` if you want full console video.
+[ -f /etc/advanced.conf ] && . /etc/advanced.conf
+VO=${VIDEO_VO:-caca}
+FILE=${1:-}
+if [ -z "$FILE" ] || [ ! -f "$FILE" ]; then
+    echo 'usage: video FILE.png|FILE.jpg   (for video: apk add mpv, then video FILE.mp4)'
+    exit 1
+fi
+case "$FILE" in
+    *.mp4|*.mkv|*.avi|*.webm|*.mov)
+        if command -v mpv >/dev/null 2>&1; then
+            mpv --no-config --vo="$VO" --ao=null "$@"
+        else
+            echo 'console video needs: apk add mpv'
+            exit 1
+        fi
+        ;;
+    *)
+        exec cacaview "$@"
+        ;;
+esac

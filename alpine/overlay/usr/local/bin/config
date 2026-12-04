@@ -1,0 +1,6 @@
+#!/bin/sh
+# Shows the advanced (non-essential) tuning options.
+echo '--- /etc/advanced.conf ---'
+cat /etc/advanced.conf 2>/dev/null
+echo '--- /root/.config/chessos-alpine.conf ---'
+cat /root/.config/chessos-alpine.conf 2>/dev/null

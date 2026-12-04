@@ -1,0 +1,22 @@
+#!/bin/sh
+# Wired networking is automatic (dhcpcd on eth0). This is just a status tool.
+case "${1:-status}" in
+status)
+    ip -4 addr show eth0 2>/dev/null | awk '/inet /{print "eth0: " $2}'
+    ip route 2>/dev/null | awk '/default/{print "gateway: " $3}'
+    ;;
+renew)
+    killall dhcpcd 2>/dev/null
+    dhcpcd -q eth0 2>/dev/null &
+    echo "renewing eth0 ..."
+    ;;
+off)
+    killall dhcpcd 2>/dev/null
+    ip link set eth0 down 2>/dev/null
+    echo "wired network off"
+    ;;
+*)
+    echo 'usage: net status | renew | off'
+    exit 1
+    ;;
+esac

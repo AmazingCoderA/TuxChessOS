@@ -1,0 +1,48 @@
+#!/bin/sh
+# Mini reference. Shown after boot and available at any time as `help`.
+LANG_MODE=$(cat /etc/.lang 2>/dev/null || echo en)
+if [ "$LANG_MODE" = ru ]; then
+cat <<'EOF'
+
+  ── Мини-справка ─────────────────────────────────────────────
+  help              эта справка
+  wifi "SSID" "пароль"  подключиться к Wi‑Fi (wifi scan — список сетей)
+  net status|renew  состояние/перезапуск провода (eth0 — DHCP сам)
+  brightness 50|+10|-10  яркость экрана в процентах
+  bt on|scan|pair MAC  Bluetooth (включить, найти, подключить)
+  web URL           консольный браузер (w3m, HTTPS)
+  torrent MAGNET|URL  скачать торрент (aria2, лёгкий)
+  audio FILE        аудио в консоли (mpg123)
+  video FILE        картинка в консоли (cacaview; видео: apk add mpv)
+  fonts             список установленных шрифтов
+  config            показать файл тонких настроек
+  clean             очистить кэш apk, логи и /tmp
+  lang en|ru        язык справки
+  setup-repos       обновить репозитории и базовые пакеты
+  apk add <пакет>   поставить пакет
+  reboot / poweroff  перезагрузка / выключение
+  ─────────────────────────────────────────────────────────────
+EOF
+else
+cat <<'EOF'
+
+  ── Mini help ────────────────────────────────────────────────
+  help              this help
+  wifi "SSID" "pass"  connect to Wi-Fi (wifi scan — list networks)
+  net status|renew  wired status / renew (eth0 uses DHCP automatically)
+  brightness 50|+10|-10  screen brightness in percent
+  bt on|scan|pair MAC  Bluetooth (power, scan, connect)
+  web URL           console browser (w3m, HTTPS)
+  torrent MAGNET|URL  download a torrent (tiny aria2)
+  audio FILE        console audio (mpg123)
+  video FILE        console image (cacaview; video: apk add mpv)
+  fonts             list installed fonts
+  config            show the advanced config file
+  clean             clear apk cache, logs and /tmp
+  lang en|ru        help language
+  setup-repos       refresh repositories and install base packages
+  apk add <pkg>     install a package
+  reboot / poweroff  reboot / shut down
+  ─────────────────────────────────────────────────────────────
+EOF
+fi

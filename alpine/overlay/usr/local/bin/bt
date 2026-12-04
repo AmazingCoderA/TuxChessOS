@@ -1,0 +1,31 @@
+#!/bin/sh
+# Minimal Bluetooth preset. `bt on`, `bt scan`, `bt pair MAC`, `bt off`.
+case "${1:-}" in
+on)
+    bluetoothctl power on >/dev/null 2>&1 || { echo "no Bluetooth controller"; exit 1; }
+    echo "bluetooth on"
+    ;;
+off)
+    bluetoothctl power off >/dev/null 2>&1
+    echo "bluetooth off"
+    ;;
+scan)
+    bluetoothctl power on >/dev/null 2>&1
+    echo "scanning for 8 seconds ..."
+    (sleep 8; bluetoothctl scan off >/dev/null 2>&1) &
+    bluetoothctl scan on 2>/dev/null | awk '/Device /{print}'
+    ;;
+pair)
+    [ -n "${2:-}" ] || { echo 'usage: bt pair MAC'; exit 1; }
+    bluetoothctl power on >/dev/null 2>&1
+    bluetoothctl agent on >/dev/null 2>&1
+    bluetoothctl default-agent >/dev/null 2>&1
+    bluetoothctl pair "$2" 2>/dev/null
+    bluetoothctl trust "$2" >/dev/null 2>&1
+    bluetoothctl connect "$2" 2>/dev/null
+    ;;
+*)
+    echo 'usage: bt on | off | scan | pair MAC'
+    exit 1
+    ;;
+esac
