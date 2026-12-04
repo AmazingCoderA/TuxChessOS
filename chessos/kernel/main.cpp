@@ -20,8 +20,10 @@
 static PiecePictures piece_pictures;
 
 // 0 = go straight to the menu. Set to e.g. 1500 if you want time to read the
-// "CHESSOS BIOS" screen. The original waited 7500 ms on every single boot.
-static const int BOOT_KEY_WAIT_MS = 0;
+// "CHESSOS BIOS" screen. The ORIGINAL waited 7500 ms on every single boot.
+// Quick fix: restored to the original value (7500) so the boot loads like the
+// original did and is not "too fast" / stuck right after the boot screen.
+static const int BOOT_KEY_WAIT_MS = 7500;
 
 static void handle_input() {
     InputEvent event;
@@ -81,23 +83,37 @@ extern "C" __attribute__((section(".text.start"))) void kernel_start(BootInfo* b
     //we were not started by our own loader
     if (boot_info->magic != BOOT_INFO_MAGIC) kernel_panic();
 
+    debug_log("stage: memory\n");
     setup_memory(boot_info);
+    debug_log("stage: screen\n");
     setup_screen(boot_info);
+    debug_log("stage: timer\n");
     setup_timer();
     debug_log("ChessOS starting\n");
     seed_random(read_cycle_counter());
+    debug_log("stage: assets\n");
     setup_asset_files((const u8*)(u64)boot_info->assets_address, boot_info->assets_size);
+    debug_log("stage: keyboard\n");
     setup_keyboard_and_mouse();
+    debug_log("stage: serial\n");
     setup_serial_console();
+    debug_log("stage: rules\n");
     setup_chess_rules();
+    debug_log("stage: ai\n");
+    debug_log("ChessOS starting\n");
 
     //music and mouse while the computer thinks
     ai_set_background_work(keep_things_running);
 
+    debug_log("stage: boot screen\n");
     run_boot_screen(boot_info, &piece_pictures);
+    debug_log("stage: boot screen done\n");
     setup_board_view(&piece_pictures);
+    debug_log("stage: board view\n");
     setup_menu();
+    debug_log("stage: menu\n");
     wait_for_any_key(BOOT_KEY_WAIT_MS);
+    debug_log("stage: menu ready\n");
 
     current_screen = SCREEN_MENU;
     screen_needs_redraw = true;
