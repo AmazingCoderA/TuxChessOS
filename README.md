@@ -4,10 +4,11 @@
 
 Two images, both built from source with GitHub Actions:
 
-| Build | What it is |
-|---|---|
-| **1. ChessOS (pure)** | The original freestanding ChessOS with all tweaks: silent start, fast boot, better BIOS/partition support, ring-0 serial console. No Linux inside. |
-| **2. Combo** | The same tweaked ChessOS **plus** a tiny Alpine Linux toolbox in one hybrid ISO. Boot menu: ChessOS / Alpine (EN) / Alpine (RU). |
+| Build | What it is | Size (approx) |
+|---|---|---|
+| **1. ChessOS (pure)** | Original freestanding ChessOS + tweaks: silent start, fast boot, better BIOS/partition support, ring-0 serial console. No Linux. | ~7 MB |
+| **2. Alpine (tweaked)** | Small Alpine Linux (terminal, auto-login root) with a preset toolbox. | ~163 MB |
+| **3. Combo** | ChessOS + Alpine in one hybrid ISO (menu: ChessOS / Alpine EN / Alpine RU). | ~170 MB |
 
 Recommended RAM: **512 MB or more** (`-m 512M`). More RAM makes both boot noticeably faster.
 
@@ -40,9 +41,9 @@ Small initramfs-based Alpine (~64 MB class image, terminal mode, auto-login as r
   |---|---|
   | `help` | mini reference |
   | `wifi "SSID" "pass"`, `wifi scan`, `wifi off` | Wi-Fi setup |
-  | `net status|renew|off` | wired network status |
-  | `brightness 50|+10|-10` | screen brightness |
-  | `bt on`, `bt off`, `bt scan`, `bt pair MAC` | basic Bluetooth preset (on/off = power toggle, offline module) |
+  | `net status` / `net renew` / `net off` | wired network status |
+  | `brightness 50` / `brightness +10` / `brightness -10` | screen brightness |
+  | `bt on` / `bt off` / `bt scan` / `bt pair MAC` | Bluetooth (on/off = power toggle, offline) |
   | `web https://…` | console browser (`w3m`, HTTPS enabled) |
   | `torrent "magnet:…"` | lightweight torrent downloader (`aria2`) |
   | `audio file.mp3` | console audio (`mpg123`) |
