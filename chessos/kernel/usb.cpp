@@ -42,7 +42,7 @@ static void usb_reset_controller() {
 // break boot or input; PS/2 keyboard + mouse + the original behavior is used.
 // Combo-Alpine provides USB independently via the Linux kernel regardless.
 #ifndef CHESSOS_USB_ENABLED
-// #define CHESSOS_USB_ENABLED 1
+#define CHESSOS_USB_ENABLED 1
 #endif
 
 void usb_setup() {
