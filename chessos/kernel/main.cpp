@@ -22,9 +22,11 @@ static PiecePictures piece_pictures;
 
 // 0 = go straight to the menu. Set to e.g. 1500 if you want time to read the
 // "CHESSOS BIOS" screen. The ORIGINAL waited 7500 ms on every single boot.
-// Quick fix: restored to the original value (7500) so the boot loads like the
-// original did and is not "too fast" / stuck right after the boot screen.
-static const int BOOT_KEY_WAIT_MS = 7500;
+// 0 = no key-wait at all. Restores fast boot AND removes the PRESS ANY KEY
+// phase entirely, so nothing there can capture input or hang on real
+// hardware. wait_for_any_key(0) returns immediately. (wait_for_any_key and
+// a nonzero value still exist if you ever want the key press back.)
+static const int BOOT_KEY_WAIT_MS = 0;
 
 static void handle_input() {
     InputEvent event;
