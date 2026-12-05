@@ -287,11 +287,20 @@ static bool wait_transfer(u64 trb_address, u32* transferred) {
         while (next_event(&event, false)) {
             if (event.type == TRB_TRANSFER_EVENT && event.parameter == trb_address) {
                 if (transferred != nullptr) *transferred = event.status & 0xFFFFFF;
-                return ((event.flags >> 24) & 0xFF) == 1;
+                u32 code = (event.flags >> 24) & 0xFF;
+                if (code != 1) {
+                    log_number("xhci: transfer code ", code);
+                    log_number("xhci: transfer len ", *transferred);
+                }
+                return code == 1;
             }
         }
         cpu_relax();
     }
+    debug_log("xhci: transfer timed out\n");
+    log_number("xhci: events consumed ", events_consumed);
+    log_number("xhci: last event type ", last_event_type);
+    log_number("xhci: last event code ", (u64)((last_event_status >> 24) & 0xFF));
     return false;
 }
 
@@ -379,7 +388,7 @@ static bool add_device(int port, u32 port_status) {
 
     // scratch endpoint 0 ring used only for control transfers
     if (ep0_ring.trbs == nullptr) {
-        setup_ring(&ep0_ring, EP_RING_TRBS);
+        setup_ring(&ep0_ring, 32);
     }
 
     u32* ep0_context = (u32*)(input + context_size * 2);
@@ -569,6 +578,7 @@ void xhci_setup() {
         for (int i = 0; i < 500 && (mmio_read32(address) & PORTSC_PORT_RESET); i++) wait_milliseconds(1);
         status = mmio_read32(address);
         if (status & PORTSC_CURRENT_STATUS) {
+            wait_milliseconds(50);
             log_number("xhci: device on port ", port);
             add_device((int)port, status);
         }
