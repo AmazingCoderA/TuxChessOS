@@ -13,10 +13,7 @@ bool board_needs_redraw = true;
 void keep_things_running() {
     update_sound();
     check_keyboard_and_mouse();
-    // NOTE: usb_poll() deliberately NOT called here. This function runs from
-    // inside the synchronous chess-AI search (background_work); re-entering
-    // the USB controller from there can break input. USB is pumped in the
-    // main loop (and key-wait), never from inside the AI.
+    usb_poll();   // USB everywhere; usb_poll() is re-entrancy-safe (guard)
     if (mouse_x() != drawn_pointer_x() || mouse_y() != drawn_pointer_y()) {
         erase_mouse_pointer();
         draw_mouse_pointer(mouse_x(), mouse_y());

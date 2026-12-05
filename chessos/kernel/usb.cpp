@@ -51,8 +51,15 @@ void usb_handle_irq(u32 vector) {
     (void)vector;
 }
 
+// Re-entrancy guard: usb_poll() may be called from main_loop, key-wait,
+// keep_things_running AND from inside the synchronous chess-AI
+// (background_work). It must never re-enter itself.
+static bool usb_polling = false;
 void usb_poll() {
+    if (usb_polling) return;
+    usb_polling = true;
     xhci_poll();
+    usb_polling = false;
 }
 
 // ---- HID report -> keyboard/mouse queue ----
