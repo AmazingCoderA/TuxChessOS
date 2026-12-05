@@ -7,6 +7,7 @@
 #include "asset_files.h"
 #include "bitmap.h"
 #include "keyboard_mouse.h"
+#include "usb.h"
 #include "timer.h"
 #include "text_utils.h"
 #include "debug_log.h"
@@ -140,8 +141,13 @@ void wait_for_any_key(int max_milliseconds) {
     if (max_milliseconds <= 0) return;   // fast boot: no pause, no prompt
     write_text(LEFT, PRESS_ANY_KEY_ROW, "PRESS ANY KEY TO CONTINUE", COLOR_WHITE);
     show_everything();
-    u64 give_up_at = milliseconds_since_start() + max_milliseconds;
-    while (milliseconds_since_start() < give_up_at) {
+    u64 give_up_at = milliseconds_since_start() + (u64)max_milliseconds;
+    // Hard safety net: never spin forever, even if the clock misbehaves or
+    // input is never produced on this machine. Also pump USB so a USB
+    // keyboard/mouse can satisfy the key press, not just PS/2.
+    u64 iteration_cap = (u64)max_milliseconds * 200ULL + 100000ULL;
+    u64 iterations = 0;
+    while (milliseconds_since_start() < give_up_at && iterations < iteration_cap) {
         keep_things_running();
         InputEvent event;
         bool pressed = false;
@@ -149,5 +155,6 @@ void wait_for_any_key(int max_milliseconds) {
             if (event.type == EVENT_KEY_PRESS || event.type == EVENT_MOUSE_PRESS) pressed = true;
         }
         if (pressed) return;
+        iterations++;
     }
 }
