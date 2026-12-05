@@ -16,3 +16,6 @@ void usb_mouse_report(const u8* report, int length);
 
 // Hardware interrupt from a USB host controller.
 void usb_handle_irq(u32 vector);
+
+// Poll USB events from the main loop.
+void usb_poll();

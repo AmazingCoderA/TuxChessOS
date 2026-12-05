@@ -5,6 +5,7 @@
 // reset it, and translate HID reports (keyboard / mouse / touchpad) from USB
 // into the same keyboard/mouse event queue used by the rest of the kernel.
 #include "usb.h"
+#include "xhci.h"
 #include "pci.h"
 #include "cpu.h"
 #include "memory.h"
@@ -37,59 +38,21 @@ static void usb_reset_controller() {
 }
 
 void usb_setup() {
-    usb_controller.found = false;
-    usb_controller.ehci = false;
-    usb_controller.base = 0;
-
-    // USB host controllers are PCI devices with class 0x0C00
-    PciDevice controller = pci_find_device_by_class(0x0C00);
-    if (!controller.found) {
-        debug_log("usb: no host controller found\n");
-        return;
-    }
-    u32 bar0 = pci_read(controller, PCI_BAR0);
-    if ((bar0 & PCI_BAR_IS_IO_PORT) != 0) {
-        debug_log("usb: usb over io ports not supported yet\n");
-        return;
-    }
-    usb_controller.found = true;
-    usb_controller.base = bar0;
-    usb_controller.ehci = true;
-    Text name;
-    name.add("usb: host controller at 0x");
-    name.add_number((i64)usb_controller.base);
-    name.add(" (");
-    name.add(usb_controller_name());
-    name.add(")\n");
-    debug_log(name.text);
-    usb_reset_controller();
+    xhci_setup();
 }
 
 void usb_hid_setup() {
-    // The first version binds to the first HID device (keyboard / mouse /
-    // touchpad) that the host controller brings up. Full device
-    // enumeration (addressable devices + control transfers) comes next.
-    PciDevice device = pci_find_device_by_class(0x0300);
-    Text bus;
-    bus.add("usb: hid device at bus ");
-    bus.add_number((i64)device.bus);
-    bus.add(" slot ");
-    bus.add_number((i64)device.slot);
-    bus.add(" func ");
-    bus.add_number((i64)device.function);
-    bus.add("\n");
-    debug_log(bus.text);
+    // HID devices are enumerated by the host controller driver (xhci.cpp).
 }
 
-// ---- Interrupt dispatcher ----
-
+// Hardware interrupt from a USB host controller. Events are actually polled
+// (see usb_poll), so this is only a wake-up hint.
 void usb_handle_irq(u32 vector) {
-    // The EHCI/UHCI event handler is called from cpu_irq_dispatch(). Each
-    // byte-driven device will push reports into the shared input queue.
     (void)vector;
-    if (usb_controller.found) {
-        usb_hid_setup();
-    }
+}
+
+void usb_poll() {
+    xhci_poll();
 }
 
 // ---- HID report -> keyboard/mouse queue ----

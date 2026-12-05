@@ -46,6 +46,7 @@ static void main_loop() {
     u64 last_blink = 0;
     while (true) {
         check_keyboard_and_mouse();
+        usb_poll();
         handle_input();
         poll_serial_console();
         update_sound();
