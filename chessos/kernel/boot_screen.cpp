@@ -148,10 +148,11 @@ void wait_for_any_key(int max_milliseconds) {
     u64 iteration_cap = (u64)max_milliseconds * 200ULL + 100000ULL;
     u64 iterations = 0;
     while (milliseconds_since_start() < give_up_at && iterations < iteration_cap) {
-        // Pump keyboard/mouse (PS/2 + USB). No sound work in this phase, and
-        // no other hang source. Bounded so it can never spin forever.
+        // Pump PS/2 keyboard/mouse only. No sound work, no USB in this phase:
+        // the original key-wait worked with PS/2 alone, and nothing here can
+        // spin forever (timeout + hard iteration cap). USB is pumped in the
+        // main loop. PS/2 keyboards (incl. BIOS USB->PS/2 legacy) still work.
         check_keyboard_and_mouse();
-        usb_poll();
         InputEvent event;
         bool pressed = false;
         while (next_input_event(&event)) {
