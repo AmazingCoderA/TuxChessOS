@@ -587,8 +587,11 @@ void xhci_setup() {
 
 void xhci_poll() {
     if (!xhci_ready) return;
+    // Bounded drain: never spin forever even if the event ring keeps
+    // producing events or a controller misbehaves on real hardware.
+    int guard = 256;
     Event event;
-    while (next_event(&event, false)) {
+    while (guard-- > 0 && next_event(&event, false)) {
         if (event.type == TRB_TRANSFER_EVENT) {
             int slot = (event.flags >> 24) & 0xFF;
             int endpoint_id = (event.flags >> 16) & 0x1F;
