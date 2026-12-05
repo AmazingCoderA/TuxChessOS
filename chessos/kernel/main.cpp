@@ -20,9 +20,11 @@
 
 static PiecePictures piece_pictures;
 
-// 0 = no key-wait at all: boot goes straight to the menu, never blocks on a
-// keypress. (Restores the fast-boot default; keyboard still works inside.)
-static const int BOOT_KEY_WAIT_MS = 0;
+// 0 = go straight to the menu. Set to e.g. 1500 if you want time to read the
+// "CHESSOS BIOS" screen. The ORIGINAL waited 7500 ms on every single boot.
+// Quick fix: restored to the original value (7500) so the boot loads like the
+// original did and is not "too fast" / stuck right after the boot screen.
+static const int BOOT_KEY_WAIT_MS = 7500;
 
 static void handle_input() {
     InputEvent event;

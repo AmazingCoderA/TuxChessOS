@@ -13,6 +13,7 @@ bool board_needs_redraw = true;
 void keep_things_running() {
     update_sound();
     check_keyboard_and_mouse();
+    usb_poll();
     if (mouse_x() != drawn_pointer_x() || mouse_y() != drawn_pointer_y()) {
         erase_mouse_pointer();
         draw_mouse_pointer(mouse_x(), mouse_y());

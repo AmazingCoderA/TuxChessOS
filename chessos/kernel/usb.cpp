@@ -37,20 +37,8 @@ static void usb_reset_controller() {
     }
 }
 
-// Build-time safety switch. Define CHESSOS_USB_ENABLED to turn my native
-// xHCI USB driver on. Default is OFF (safe minimal): nothing from USB can
-// break boot or input; PS/2 keyboard + mouse + the original behavior is used.
-// Combo-Alpine provides USB independently via the Linux kernel regardless.
-#ifndef CHESSOS_USB_ENABLED
-#define CHESSOS_USB_ENABLED 1
-#endif
-
 void usb_setup() {
-#ifdef CHESSOS_USB_ENABLED
     xhci_setup();
-#else
-    // safe minimal build: PS/2 only
-#endif
 }
 
 void usb_hid_setup() {
@@ -64,11 +52,7 @@ void usb_handle_irq(u32 vector) {
 }
 
 void usb_poll() {
-#ifdef CHESSOS_USB_ENABLED
     xhci_poll();
-#else
-    // safe minimal build: nothing to poll
-#endif
 }
 
 // ---- HID report -> keyboard/mouse queue ----
