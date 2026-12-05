@@ -48,7 +48,6 @@ void usb_setup() {
         return;
     }
     u32 bar0 = pci_read(controller, PCI_BAR0);
-    u32 bar1 = pci_read(controller, PCI_BAR1);
     if ((bar0 & PCI_BAR_IS_IO_PORT) != 0) {
         debug_log("usb: usb over io ports not supported yet\n");
         return;
@@ -80,6 +79,17 @@ void usb_hid_setup() {
     bus.add_number((i64)device.function);
     bus.add("\n");
     debug_log(bus.text);
+}
+
+// ---- Interrupt dispatcher ----
+
+void usb_handle_irq(u32 vector) {
+    // The EHCI/UHCI event handler is called from cpu_irq_dispatch(). Each
+    // byte-driven device will push reports into the shared input queue.
+    (void)vector;
+    if (usb_controller.found) {
+        usb_hid_setup();
+    }
 }
 
 // ---- HID report -> keyboard/mouse queue ----

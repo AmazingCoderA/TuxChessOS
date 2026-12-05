@@ -13,3 +13,6 @@ void usb_hid_setup();
 // Feed one input report from a USB HID keyboard / mouse / touchpad.
 void usb_keyboard_report(const u8* report, int length);
 void usb_mouse_report(const u8* report, int length);
+
+// Hardware interrupt from a USB host controller.
+void usb_handle_irq(u32 vector);
