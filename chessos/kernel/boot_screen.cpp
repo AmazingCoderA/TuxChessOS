@@ -20,13 +20,13 @@ static int current_row = 1;             //where the next line is written
 static int files_loaded = 0;
 static int files_to_load = 1;
 
-//debug line
 static void print_line(const char* text, u32 color) {
     write_text(LEFT, current_row, text, color);
     current_row++;
-    // Only the line we just wrote changed. Updating the whole 1024x768 canvas
-    // for every line used to copy megabytes to the framebuffer for nothing.
-    show_canvas_region(0, row_y(current_row - 1), CANVAS_WIDTH, CHAR_HEIGHT);
+    // Full repaint. The earlier "only re-copy the changed region" speed tweak
+    // (show_canvas_region) rendered the boot screen crooked on real hardware;
+    // restoring the original full-screen update for correct boot display.
+    show_canvas();
 }
 
 //Asset loading bar
@@ -43,9 +43,9 @@ static void draw_progress_bar(const char* file_name) {
     bar.add("] ").add_number(100 * files_loaded / files_to_load).add_char('%');
     write_text(LEFT, current_row, bar.text, COLOR_LIGHT_GRAY);
     write_text(LEFT, current_row + 1, file_name, COLOR_DARK_GRAY);
-    // Redraw just the two progress rows instead of the entire screen. There
-    // are ~300 asset files, so this removes ~300 full-framebuffer copies.
-    show_canvas_region(0, row_y(current_row), CANVAS_WIDTH, 2 * CHAR_HEIGHT);
+    // Full repaint (restored from original). Region-only copy rendered the
+    // progress bar crooked on real hardware.
+    show_canvas();
 }
 
 static void one_more_file_loaded(const char* file_name) {
