@@ -1,6 +1,8 @@
 package com.tuxchessos;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -34,6 +36,10 @@ public final class ChessView extends View {
 
     private static final String[] PIECE_GLYPH = { "", "\u2659", "\u2658", "\u2657", "\u2656", "\u2655", "\u2654" }; // white
     private static final String[] PIECE_GLYPH_BLACK = { "", "\u265F", "\u265E", "\u265D", "\u265C", "\u265B", "\u265A" };
+    // exact ChessOS piece art (bundled, 64x64 BMP, rotation 0, large size)
+    private static final String[] PIECE_NAME = { "", "pawn", "knight", "bishop", "rook", "queen", "king" };
+    private final Bitmap[] whitePiece = new Bitmap[7];
+    private final Bitmap[] blackPiece = new Bitmap[7];
 
     private final ChessEngine engine = new ChessEngine();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -55,7 +61,18 @@ public final class ChessView extends View {
 
     private float boardLeft, boardTop, cell, boardSide;
 
-    public ChessView(Context context) { super(context); paint.setStyle(Paint.Style.FILL); }
+    public ChessView(Context context) {
+        super(context);
+        paint.setStyle(Paint.Style.FILL);
+        loadPieceArt(context);
+    }
+
+    private void loadPieceArt(Context context) {
+        for (int t = 1; t <= 6; t++) {
+            try { whitePiece[t] = BitmapFactory.decodeStream(context.getAssets().open("pieces/white_" + PIECE_NAME[t] + "_l_0.bmp")); } catch (Exception ignored) { }
+            try { blackPiece[t] = BitmapFactory.decodeStream(context.getAssets().open("pieces/black_" + PIECE_NAME[t] + "_l_0.bmp")); } catch (Exception ignored) { }
+        }
+    }
 
     // ---------- layout ----------
     @Override protected void onMeasure(int wSpec, int hSpec) {
@@ -110,18 +127,25 @@ public final class ChessView extends View {
                         paint.setStyle(Paint.Style.FILL);
                     } else canvas.drawCircle(rect.centerX(), rect.centerY(), cell * 0.15f, paint);
                 }
-                // piece
+                // piece: exact ChessOS bitmap when available, Unicode otherwise
                 int piece = board[square];
                 if (piece != 0) {
                     int type = Math.abs(piece);
-                    String glyph = piece > 0 ? PIECE_GLYPH[type] : PIECE_GLYPH_BLACK[type];
-                    paint.setTextSize(cell * 0.78f);
-                    paint.setColor(piece > 0 ? PIECE_WHITE : PIECE_BLACK);
-                    // contrast shadow for white pieces on light squares
-                    paint.setShadowLayer(3, 1, 1, piece > 0 ? Color.BLACK : Color.GRAY);
-                    float px = rect.centerX() - paint.measureText(glyph) / 2f;
-                    float py = rect.centerY() - (paint.descent() + paint.ascent()) / 2f;
-                    canvas.drawText(glyph, px, py, paint); paint.clearShadowLayer();
+                    Bitmap art = piece > 0 ? whitePiece[type] : blackPiece[type];
+                    if (art != null) {
+                        float pad = cell * 0.06f;
+                        RectF dst = new RectF(x + pad, y + pad, x + cell - pad, y + cell - pad);
+                        paint.setFilterBitmap(true);
+                        canvas.drawBitmap(art, null, dst, paint);
+                    } else {
+                        String glyph = piece > 0 ? PIECE_GLYPH[type] : PIECE_GLYPH_BLACK[type];
+                        paint.setTextSize(cell * 0.78f);
+                        paint.setColor(piece > 0 ? PIECE_WHITE : PIECE_BLACK);
+                        paint.setShadowLayer(3, 1, 1, piece > 0 ? Color.BLACK : Color.GRAY);
+                        float px = rect.centerX() - paint.measureText(glyph) / 2f;
+                        float py = rect.centerY() - (paint.descent() + paint.ascent()) / 2f;
+                        canvas.drawText(glyph, px, py, paint); paint.clearShadowLayer();
+                    }
                 }
             }
         }
@@ -138,6 +162,68 @@ public final class ChessView extends View {
         // status
         paint.setColor(TEXT_COLOR); paint.setTextSize(cell * 0.30f);
         canvas.drawText(statusText(), boardLeft, Math.max(cell * 0.3f, boardTop - cell * 0.15f), paint);
+        if (menuVisible) drawMenu(canvas);
+    }
+
+    // ---------- ChessOS-style start menu ----------
+    private boolean menuVisible = true;
+    private int menuFocus = 0;
+    private final java.util.List<RectF> menuRects = new java.util.ArrayList<>();
+
+    private String[] menuLabels() {
+        return new String[] {
+                "MODE: " + (vsComputer ? "VS COMPUTER" : "TWO PLAYERS"),
+                "YOUR COLOR: " + (humanColor == ChessEngine.WHITE ? "WHITE" : "BLACK"),
+                "DIFFICULTY: " + aiDepth,
+                "FLIP BOARD: " + (flip ? "ON" : "OFF"),
+                "START GAME"
+        };
+    }
+
+    private void drawMenu(Canvas canvas) {
+        int w = getWidth(), h = getHeight();
+        paint.setColor(0xE6101724); canvas.drawRect(0, 0, w, h, paint);
+        String[] labels = menuLabels();
+        int cardW = Math.min(w - 40, 640);
+        int rowH = Math.max(46, Math.min(72, h / 11));
+        int cardH = rowH * (labels.length + 2) + 30;
+        float left = (w - cardW) / 2f, top = (h - cardH) / 2f;
+        paint.setColor(0xFF1e293b); canvas.drawRoundRect(new RectF(left, top, left + cardW, top + cardH), 18, 18, paint);
+
+        paint.setColor(0xFF38bdf8); paint.setTextSize(Math.min(52, cardW / 8f)); paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText("CHESSOS", w / 2f, top + rowH * 1.2f, paint);
+        paint.setTextAlign(Paint.Align.LEFT);
+
+        menuRects.clear();
+        float y = top + rowH * 1.7f;
+        for (int i = 0; i < labels.length; i++) {
+            RectF r = new RectF(left + 16, y, left + cardW - 16, y + rowH - 8);
+            boolean sel = i == menuFocus;
+            paint.setColor(sel ? 0xFF3b82f6 : 0xFF0f172a);
+            canvas.drawRoundRect(r, 12, 12, paint);
+            paint.setColor(sel ? Color.WHITE : 0xFFcbd5e1);
+            paint.setTextSize(Math.min(30, rowH * 0.5f));
+            canvas.drawText(labels[i], r.left + 18, r.centerY() + paint.getTextSize() * 0.35f, paint);
+            menuRects.add(r);
+            y += rowH;
+        }
+        paint.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void menuActivate(int i) {
+        switch (i) {
+            case 0: vsComputer = !vsComputer; break;
+            case 1: humanColor = -humanColor; break;
+            case 2: aiDepth = aiDepth >= 5 ? 2 : aiDepth + 1; break;
+            case 3: flip = !flip; break;
+            case 4: menuVisible = false; engine.reset(); clearSelection(); lastFrom = lastTo = -1; aiThinking = false; flash = ""; break;
+        }
+        invalidate();
+    }
+
+    private boolean menuTap(float x, float y) {
+        for (int i = 0; i < menuRects.size(); i++) if (menuRects.get(i).contains(x, y)) { menuFocus = i; menuActivate(i); return true; }
+        return true;
     }
 
     private void overlay(Canvas canvas, RectF rect, int color) { paint.setColor(color); canvas.drawRect(rect, paint); }
@@ -246,6 +332,17 @@ public final class ChessView extends View {
 
     // ---------- keyboard ----------
     @Override public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (menuVisible) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_DPAD_UP: menuFocus = (menuFocus + menuLabels().length - 1) % menuLabels().length; invalidate(); return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN: menuFocus = (menuFocus + 1) % menuLabels().length; invalidate(); return true;
+                case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_SPACE:
+                    menuActivate(menuFocus); return true;
+                case KeyEvent.KEYCODE_V: vsComputer = !vsComputer; invalidate(); return true;
+                case KeyEvent.KEYCODE_F: flip = !flip; invalidate(); return true;
+            }
+            return true;
+        }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_LEFT:  moveCursor(-1, 0); return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT: moveCursor(1, 0); return true;
@@ -285,7 +382,10 @@ public final class ChessView extends View {
     // ---------- touch / mouse ----------
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
-        if (action == MotionEvent.ACTION_UP) { handleSquareTap(squareAtScreen(event.getX(), event.getY())); }
+        if (action == MotionEvent.ACTION_UP) {
+            if (menuVisible) { menuTap(event.getX(), event.getY()); }
+            else { handleSquareTap(squareAtScreen(event.getX(), event.getY())); }
+        }
         else if (action == MotionEvent.ACTION_DOWN) { requestFocus(); }
         return true;
     }
