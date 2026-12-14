@@ -228,7 +228,9 @@ static bool wait_event_type(u32 wanted, Event* event, int max_milliseconds = 200
 
 static bool wait_command(u64 command_trb_address, Event* completion) {
     Event event;
-    u64 give_up = milliseconds_since_start() + 3000;
+    // Keep the boot bounded: commands normally complete in ms. Waiting seconds
+    // here made boot look frozen. 350 ms is plenty; on failure we move on.
+    u64 give_up = milliseconds_since_start() + 350;
     while (milliseconds_since_start() < give_up) {
         while (next_event(&event, false)) {
             if (event.type == TRB_COMPLETION_EVENT && event.parameter == command_trb_address) {
@@ -282,7 +284,8 @@ static u64 make_setup(u8 request_type, u8 request, u16 value, u16 index, u16 len
 
 static bool wait_transfer(u64 trb_address, u32* transferred) {
     Event event;
-    u64 give_up = milliseconds_since_start() + 2000;
+    // Short bounded wait so a missing/unresponsive device cannot stall boot.
+    u64 give_up = milliseconds_since_start() + 400;
     while (milliseconds_since_start() < give_up) {
         while (next_event(&event, false)) {
             if (event.type == TRB_TRANSFER_EVENT && event.parameter == trb_address) {
@@ -571,14 +574,14 @@ void xhci_setup() {
         u32 status = mmio_read32(address);
         mmio_write32(address, (status & ~(PORTSC_PORT_RESET | PORTSC_PORT_ENABLE)) |
                               PORTSC_PORT_ENABLE | (1 << 1));
-        wait_milliseconds(20);
+        wait_milliseconds(3);
         status = mmio_read32(address);
         if (!(status & PORTSC_CURRENT_STATUS)) continue;
         mmio_write32(address, (status & ~PORTSC_PORT_RESET) | PORTSC_PORT_RESET);
-        for (int i = 0; i < 500 && (mmio_read32(address) & PORTSC_PORT_RESET); i++) wait_milliseconds(1);
+        for (int i = 0; i < 60 && (mmio_read32(address) & PORTSC_PORT_RESET); i++) wait_milliseconds(1);
         status = mmio_read32(address);
         if (status & PORTSC_CURRENT_STATUS) {
-            wait_milliseconds(50);
+            wait_milliseconds(10);
             log_number("xhci: device on port ", port);
             add_device((int)port, status);
         }
