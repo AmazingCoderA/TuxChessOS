@@ -18,3 +18,7 @@ desktop/appimage/
 desktop/appimage2/
 desktop/dist-jaronly/
 
+
+desktop/appimage-linux/
+desktop/appimage-win2/
+
