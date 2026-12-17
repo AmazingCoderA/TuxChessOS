@@ -526,10 +526,10 @@ void xhci_setup() {
     // halt, then reset the controller
     u32 cmd = mmio_read32(op_base + OP_USBCMD) & ~1U;
     mmio_write32(op_base + OP_USBCMD, cmd);
-    for (int i = 0; i < 500 && !(mmio_read32(op_base + OP_USBSTS) & STS_HALT); i++) wait_milliseconds(1);
+    for (int i = 0; i < 150 && !(mmio_read32(op_base + OP_USBSTS) & STS_HALT); i++) wait_milliseconds(1);
     mmio_write32(op_base + OP_USBCMD, CMD_RESET);
-    for (int i = 0; i < 500 && (mmio_read32(op_base + OP_USBCMD) & CMD_RESET); i++) wait_milliseconds(1);
-    for (int i = 0; i < 500 && (mmio_read32(op_base + OP_USBSTS) & STS_CNR); i++) wait_milliseconds(1);
+    for (int i = 0; i < 150 && (mmio_read32(op_base + OP_USBCMD) & CMD_RESET); i++) wait_milliseconds(1);
+    for (int i = 0; i < 150 && (mmio_read32(op_base + OP_USBSTS) & STS_CNR); i++) wait_milliseconds(1);
 
     // 4 KB pages
     mmio_write32(op_base + OP_PAGESIZE, 1);
@@ -578,7 +578,7 @@ void xhci_setup() {
         status = mmio_read32(address);
         if (!(status & PORTSC_CURRENT_STATUS)) continue;
         mmio_write32(address, (status & ~PORTSC_PORT_RESET) | PORTSC_PORT_RESET);
-        for (int i = 0; i < 60 && (mmio_read32(address) & PORTSC_PORT_RESET); i++) wait_milliseconds(1);
+        for (int i = 0; i < 40 && (mmio_read32(address) & PORTSC_PORT_RESET); i++) wait_milliseconds(1);
         status = mmio_read32(address);
         if (status & PORTSC_CURRENT_STATUS) {
             wait_milliseconds(10);

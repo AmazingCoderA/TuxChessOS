@@ -99,9 +99,6 @@ extern "C" __attribute__((section(".text.start"))) void kernel_start(BootInfo* b
     setup_asset_files((const u8*)(u64)boot_info->assets_address, boot_info->assets_size);
     debug_log("stage: keyboard\n");
     setup_keyboard_and_mouse();
-    debug_log("stage: usb\n");
-    usb_setup();
-    usb_hid_setup();
     debug_log("stage: serial\n");
     setup_serial_console();
     debug_log("stage: rules\n");
@@ -121,6 +118,13 @@ extern "C" __attribute__((section(".text.start"))) void kernel_start(BootInfo* b
     debug_log("stage: menu\n");
     wait_for_any_key(BOOT_KEY_WAIT_MS);
     debug_log("stage: menu ready\n");
+
+    // USB init AFTER the boot screen and menu are ready, so boot never waits
+    // on a USB controller. Input then also works from USB keyboards/mice.
+    debug_log("stage: usb\n");
+    usb_setup();
+    usb_hid_setup();
+    debug_log("stage: usb ready\n");
 
     current_screen = SCREEN_MENU;
     screen_needs_redraw = true;

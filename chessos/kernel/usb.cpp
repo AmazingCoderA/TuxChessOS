@@ -38,9 +38,9 @@ static void usb_reset_controller() {
 }
 
 void usb_setup() {
-    // SAFE PROFILE: native xHCI is kept in the tree (xhci.cpp) but not started.
-    // On real hardware the controller init caused freezes; PS/2 is the safe
-    // baseline. Enable xhci_setup() here if you want USB HID back.
+    // Started after the menu is on screen (see main.cpp), with short timeouts,
+    // so boot never waits on USB but USB keyboards/mice still work.
+    xhci_setup();
 }
 
 void usb_hid_setup() {
@@ -58,9 +58,9 @@ void usb_handle_irq(u32 vector) {
 // (background_work). It must never re-enter itself.
 static bool usb_polling = false;
 void usb_poll() {
-    // SAFE PROFILE: no USB polling (xHCI driver is not started).
     if (usb_polling) return;
     usb_polling = true;
+    xhci_poll();
     usb_polling = false;
 }
 
