@@ -3,7 +3,9 @@ package com.tuxchessos;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Shader;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
@@ -41,6 +43,7 @@ public final class ChessView extends View implements ScaleGestureDetector.OnScal
 
     private final ChessEngine engine = new ChessEngine();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private BitmapShader lightSquareShader;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ChessFont font;
     private final List<CharacterData> characters;
@@ -82,10 +85,17 @@ public final class ChessView extends View implements ScaleGestureDetector.OnScal
         font = new ChessFont(context);
         characters = CharacterData.load(context);
         for (int t = 1; t <= 6; t++) {
-            try { whitePiece[t] = BitmapFactory.decodeStream(context.getAssets().open("pieces/white_" + PIECE_NAME[t] + "_l_0.bmp")); } catch (Exception ignored) { }
-            try { blackPiece[t] = BitmapFactory.decodeStream(context.getAssets().open("pieces/black_" + PIECE_NAME[t] + "_l_0.bmp")); } catch (Exception ignored) { }
+            try { whitePiece[t] = BitmapFactory.decodeStream(context.getAssets().open("pieces/white_" + PIECE_NAME[t] + "_l_0.png")); } catch (Exception ignored) { }
+            try { blackPiece[t] = BitmapFactory.decodeStream(context.getAssets().open("pieces/black_" + PIECE_NAME[t] + "_l_0.png")); } catch (Exception ignored) { }
         }
         scaleDetector = new ScaleGestureDetector(context, this);
+        // exact ChessOS light-square dot pattern (periodic 4x4, dots 0x333333)
+        Bitmap tile = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+        for (int ty = 0; ty < 4; ty++) for (int tx = 0; tx < 4; tx++) {
+            boolean dot = (tx % 2 == 0) && (ty % 2 == 0) && (((tx / 2) + (ty / 2)) % 2 == 1);
+            tile.setPixel(tx, ty, dot ? 0xFF333333 : 0xFF000000);
+        }
+        lightSquareShader = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
         try { tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 55); } catch (Exception ignored) { }
     }
 
@@ -193,8 +203,15 @@ public final class ChessView extends View implements ScaleGestureDetector.OnScal
             int square = displayToSquare(df, dr);
             float x = ox + df * cs, y = oy + dr * cs;
             boolean light = ((ChessEngine.file(square) + ChessEngine.rank(square)) & 1) == 0;
-            paint.setColor(light ? 0xFF333333 : C_BLACK);
-            c.drawRect(x, y, x + cs, y + cs, paint);
+            if (light) {
+                // ChessOS light squares: black with periodic 0x333333 dots
+                paint.setShader(lightSquareShader);
+                c.drawRect(x, y, x + cs, y + cs, paint);
+                paint.setShader(null);
+            } else {
+                paint.setColor(C_BLACK);
+                c.drawRect(x, y, x + cs, y + cs, paint);
+            }
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1); paint.setColor(C_GRID);
             c.drawRect(x, y, x + cs, y + cs, paint); paint.setStyle(Paint.Style.FILL);
             if (square == selectedSquare) { paint.setColor(C_CYAN); c.drawRect(x, y, x + cs, y + cs, paint); }
