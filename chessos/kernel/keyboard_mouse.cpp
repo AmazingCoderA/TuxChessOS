@@ -18,7 +18,6 @@ const u8 COMMAND_ENABLE_MOUSE = 0xA8;
 const u8 COMMAND_DISABLE_KEYBOARD = 0xAD;
 const u8 COMMAND_ENABLE_KEYBOARD = 0xAE;
 const u8 COMMAND_SEND_TO_MOUSE = 0xD4;
-const u8 COMMAND_SELF_TEST = 0xAA;
 const u8 CONFIG_KEYBOARD_INTERRUPT = 0x01;
 const u8 CONFIG_MOUSE_INTERRUPT = 0x02;
 const u8 CONFIG_KEYBOARD_CLOCK_OFF = 0x10;
@@ -26,45 +25,37 @@ const u8 CONFIG_MOUSE_CLOCK_OFF = 0x20;
 const u8 CONFIG_TRANSLATE_SCANCODES = 0x40;
 const u8 MOUSE_USE_DEFAULTS = 0xF6;
 const u8 MOUSE_START_SENDING = 0xF4;
-const u8 MOUSE_ENABLE_DATA = 0xF4;
-const u8 MOUSE_RESET = 0xFF;
-const u8 KBD_RESET = 0xFF;
-const u8 ACK = 0xFA;
-const u8 RESEND = 0xFE;
 const int WAIT_TRIES = 100000;
 // so a device that never stops sending cannot hang us
 const int MAX_BYTES_PER_CHECK = 64;
 
-static bool wait_until_controller_ready() {
+static void wait_until_controller_ready() {
     for (int i = 0; i < WAIT_TRIES; i++) {
-        if ((read_port_8(PS2_STATUS_PORT) & STATUS_BUSY) == 0) return true;
+        if ((read_port_8(PS2_STATUS_PORT) & STATUS_BUSY) == 0) return;
     }
-    return false;
 }
 
-static bool wait_for_data() {
+static u8 wait_and_read_byte() {
     for (int i = 0; i < WAIT_TRIES; i++) {
-        if (read_port_8(PS2_STATUS_PORT) & STATUS_BYTE_WAITING) return true;
+        if (read_port_8(PS2_STATUS_PORT) & STATUS_BYTE_WAITING) break;
     }
-    return false;
+    return read_port_8(PS2_DATA_PORT);
 }
 
-static bool wait_and_read_byte(u8* out) {
-    if (!wait_for_data()) return false;
-    *out = read_port_8(PS2_DATA_PORT);
-    return true;
-}
-
-static bool send_command(u8 command) {
-    if (!wait_until_controller_ready()) return false;
+static void send_command(u8 command) {
+    wait_until_controller_ready();
     write_port_8(PS2_COMMAND_PORT, command);
-    return true;
 }
 
-static bool send_data(u8 data) {
-    if (!wait_until_controller_ready()) return false;
+static void send_data(u8 data) {
+    wait_until_controller_ready();
     write_port_8(PS2_DATA_PORT, data);
-    return true;
+}
+
+static void send_to_mouse(u8 value) {
+    send_command(COMMAND_SEND_TO_MOUSE);
+    send_data(value);
+    wait_and_read_byte();          // the mouse answers 0xFA ("acknowledged")
 }
 
 static void throw_away_waiting_bytes() {
@@ -72,21 +63,6 @@ static void throw_away_waiting_bytes() {
         if ((read_port_8(PS2_STATUS_PORT) & STATUS_BYTE_WAITING) == 0) return;
         read_port_8(PS2_DATA_PORT);
     }
-}
-
-static bool send_to_mouse(u8 value) {
-    if (!send_command(COMMAND_SEND_TO_MOUSE)) return false;
-    if (!send_data(value)) return false;
-    u8 ack = 0;
-    // mouse may answer ACK, RESEND, or nothing on broken controllers
-    for (int tries = 0; tries < 3; tries++) {
-        if (!wait_and_read_byte(&ack)) return false;
-        if (ack == ACK) return true;
-        if (ack != RESEND) return false;
-        if (!send_command(COMMAND_SEND_TO_MOUSE)) return false;
-        if (!send_data(value)) return false;
-    }
-    return false;
 }
 
 //---- the queue of events waiting to be handled ----
@@ -138,6 +114,7 @@ const u8 SCANCODE_F5 = 0x3F, SCANCODE_F10 = 0x44;
 const u8 SCANCODE_UP = 0x48, SCANCODE_LEFT = 0x4B, SCANCODE_RIGHT = 0x4D, SCANCODE_DOWN = 0x50;
 const u8 SCANCODE_DELETE = 0x53, SCANCODE_SLASH = 0x35;
 
+
 static const char KEY_CHARACTERS[64] = {
     0,   0,   '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 0,   0,
     'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', 0,   0,   'a', 's',
@@ -153,8 +130,6 @@ static bool shift_held = false;
 static bool next_byte_is_extended = false;
 
 static void handle_keyboard_byte(u8 byte) {
-    // Ignore common controller/device responses that may appear in stream.
-    if (byte == 0xFA || byte == 0xAA || byte == 0xEE || byte == 0xFE || byte == 0xFC) return;
     if (byte == SCANCODE_EXTENDED) {
         next_byte_is_extended = true;
         return;
@@ -200,6 +175,7 @@ static void handle_keyboard_byte(u8 byte) {
     }
 }
 
+
 const u8 MOUSE_ALWAYS_ONE = 0x08;
 const u8 MOUSE_X_NEGATIVE = 0x10;
 const u8 MOUSE_Y_NEGATIVE = 0x20;
@@ -212,7 +188,6 @@ static int buttons_down = 0;
 static int pointer_x = CANVAS_WIDTH / 2;
 static int pointer_y = CANVAS_HEIGHT / 2;
 static bool pointer_moved = false;
-static bool mouse_enabled = false;
 
 static void handle_mouse_byte(u8 byte) {
     if (mouse_packet_length == 0 && (byte & MOUSE_ALWAYS_ONE) == 0) {
@@ -256,6 +231,42 @@ bool mouse_has_moved() {
     return moved;
 }
 
+//polling
+void setup_keyboard_and_mouse() {
+    send_command(COMMAND_DISABLE_KEYBOARD);
+    send_command(COMMAND_DISABLE_MOUSE);
+    throw_away_waiting_bytes();
+
+    send_command(COMMAND_READ_CONFIG);
+    u8 config = wait_and_read_byte();
+    config &= ~(CONFIG_KEYBOARD_INTERRUPT | CONFIG_MOUSE_INTERRUPT);
+    config &= ~(CONFIG_KEYBOARD_CLOCK_OFF | CONFIG_MOUSE_CLOCK_OFF);
+    config |= CONFIG_TRANSLATE_SCANCODES; 
+    
+    // gives us the classic scancodes
+    send_command(COMMAND_WRITE_CONFIG);
+    send_data(config);
+
+    send_command(COMMAND_ENABLE_KEYBOARD);
+    send_command(COMMAND_ENABLE_MOUSE);
+    send_to_mouse(MOUSE_USE_DEFAULTS);
+    send_to_mouse(MOUSE_START_SENDING);
+    throw_away_waiting_bytes();
+}
+
+void check_keyboard_and_mouse() {
+    for (int i = 0; i < MAX_BYTES_PER_CHECK; i++) {
+        u8 status = read_port_8(PS2_STATUS_PORT);
+        if ((status & STATUS_BYTE_WAITING) == 0) return;
+        u8 byte = read_port_8(PS2_DATA_PORT);
+        if (status & STATUS_BYTE_IS_FROM_MOUSE) {
+            handle_mouse_byte(byte);
+        } else {
+            handle_keyboard_byte(byte);
+        }
+    }
+}
+// ---- additive USB-HID wrappers (PS/2 behavior is the original, known-good) ----
 void keyboard_queue_key(Key key, char character) {
     add_key_event(key, character);
 }
@@ -273,72 +284,4 @@ void mouse_queue_button(int button, bool down) {
     if (!is_down && was_down) add_mouse_event(EVENT_MOUSE_RELEASE, button);
     if (is_down) buttons_down |= button;
     else buttons_down &= ~button;
-}
-
-//polling
-void setup_keyboard_and_mouse() {
-    send_command(COMMAND_DISABLE_KEYBOARD);
-    send_command(COMMAND_DISABLE_MOUSE);
-    throw_away_waiting_bytes();
-
-    // controller self-test (best effort)
-    u8 response = 0;
-    if (send_command(COMMAND_SELF_TEST) && wait_and_read_byte(&response)) {
-        // 0x55 = OK. If not, continue anyway (some emulators/BIOSes behave oddly).
-    }
-    throw_away_waiting_bytes();
-
-    send_command(COMMAND_READ_CONFIG);
-    u8 config = 0;
-    if (!wait_and_read_byte(&config)) config = 0x47; // sane default
-
-    config &= ~(CONFIG_KEYBOARD_INTERRUPT | CONFIG_MOUSE_INTERRUPT);
-    config &= ~(CONFIG_KEYBOARD_CLOCK_OFF | CONFIG_MOUSE_CLOCK_OFF);
-    config |= CONFIG_TRANSLATE_SCANCODES; // gives us the classic scancodes
-
-    send_command(COMMAND_WRITE_CONFIG);
-    send_data(config);
-
-    // Enable keyboard port and clear pending bytes.
-    send_command(COMMAND_ENABLE_KEYBOARD);
-    throw_away_waiting_bytes();
-
-    // Reset keyboard (best effort) so stuck states are cleared.
-    send_data(KBD_RESET);
-    wait_and_read_byte(&response); // ACK/RESEND/whatever
-    wait_and_read_byte(&response); // BAT result (0xAA) if any
-    throw_away_waiting_bytes();
-
-    // Enable mouse port; if this fails we still keep keyboard working.
-    if (send_command(COMMAND_ENABLE_MOUSE)) {
-        throw_away_waiting_bytes();
-        if (send_to_mouse(MOUSE_USE_DEFAULTS) && send_to_mouse(MOUSE_START_SENDING)) {
-            mouse_enabled = true;
-        } else {
-            // Try one more reset+enable sequence for picky PS/2 controllers.
-            send_to_mouse(MOUSE_RESET);
-            wait_and_read_byte(&response); // ACK
-            wait_and_read_byte(&response); // self-test
-            wait_and_read_byte(&response); // device id
-            if (send_to_mouse(MOUSE_USE_DEFAULTS) && send_to_mouse(MOUSE_START_SENDING)) {
-                mouse_enabled = true;
-            }
-        }
-        throw_away_waiting_bytes();
-    }
-}
-
-void check_keyboard_and_mouse() {
-    for (int i = 0; i < MAX_BYTES_PER_CHECK; i++) {
-        u8 status = read_port_8(PS2_STATUS_PORT);
-        if ((status & STATUS_BYTE_WAITING) == 0) return;
-        u8 byte = read_port_8(PS2_DATA_PORT);
-        if ((status & STATUS_BYTE_IS_FROM_MOUSE) && mouse_enabled) {
-            handle_mouse_byte(byte);
-        } else if (status & STATUS_BYTE_IS_FROM_MOUSE) {
-            // mouse byte but mouse not enabled: ignore
-        } else {
-            handle_keyboard_byte(byte);
-        }
-    }
 }
