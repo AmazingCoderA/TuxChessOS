@@ -113,7 +113,7 @@ static bool xhci_ready = false;
 
 static Ring command_ring;
 static Ring event_ring;
-static Ring ep0_ring;
+static Ring ep0_rings[17];   // one EP0 ring per slot (sharing one broke 2nd device)
 static u32 event_next = 0;
 static u32 event_cycle = 1;
 static HidEndpoint hid_endpoints[MAX_HID_ENDPOINTS];
@@ -290,7 +290,8 @@ static bool wait_transfer(u64 trb_address, u32* transferred) {
         while (next_event(&event, false)) {
             if (event.type == TRB_TRANSFER_EVENT && event.parameter == trb_address) {
                 if (transferred != nullptr) *transferred = event.status & 0xFFFFFF;
-                u32 code = (event.flags >> 24) & 0xFF;
+                // Completion code is in status[31:24]; flags[31:24] is the slot ID.
+                u32 code = (event.status >> 24) & 0xFF;
                 if (code != 1) {
                     log_number("xhci: transfer code ", code);
                     log_number("xhci: transfer len ", *transferred);
@@ -309,7 +310,7 @@ static bool wait_transfer(u64 trb_address, u32* transferred) {
 
 static bool control_request(int slot, u8* buffer, u8 request_type, u8 request,
                             u16 value, u16 index, u16 length, bool in, u32* transferred) {
-    Ring* ep0 = &ep0_ring;
+    Ring* ep0 = &ep0_rings[slot % 17];
     u64 setup = make_setup(request_type, request, value, index, length);
     u64 setup_trb = enqueue_trb(ep0, setup, 8,
                                TRB_SETUP << TRB_TYPE_SHIFT | TRB_IDT |
@@ -390,14 +391,15 @@ static bool add_device(int port, u32 port_status) {
     slot_context[3] = 0;
 
     // scratch endpoint 0 ring used only for control transfers
-    if (ep0_ring.trbs == nullptr) {
-        setup_ring(&ep0_ring, 32);
+    Ring& this_ep0 = ep0_rings[slot % 17];
+    if (this_ep0.trbs == nullptr) {
+        setup_ring(&this_ep0, 16);
     }
 
     u32* ep0_context = (u32*)(input + context_size * 2);
     ep0_context[0] = 0;
     ep0_context[1] = (4 << 3) | (3 << 1) | (8 << 16);  // control, 3 errors, 8 bytes
-    ep0_context[2] = (u32)physical_address(ep0_ring.trbs) | 1;
+    ep0_context[2] = (u32)physical_address(this_ep0.trbs) | 1;
     ep0_context[3] = 0;
     ep0_context[4] = 8;
     memory_barrier();

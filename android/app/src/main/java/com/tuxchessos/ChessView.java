@@ -219,19 +219,30 @@ public final class ChessView extends View implements ScaleGestureDetector.OnScal
             if (square == checkKing) { paint.setColor(C_RED); c.drawRect(x, y, x + cs, y + cs, paint); }
             if (square == cursorSquare) { paint.setStyle(Paint.Style.STROKE); paint.setColor(C_WHITE); c.drawRect(x + 1, y + 1, x + cs - 1, y + cs - 1, paint); paint.setStyle(Paint.Style.FILL); }
             for (ChessEngine.Move m : legalTargets) if (m.to == square) { paint.setColor(C_LIGHT_CYAN); c.drawCircle(x + cs / 2f, y + cs / 2f, cs * 0.12f, paint); }
+        }
+        // second pass: pieces (they can overflow a cell, like in ChessOS)
+        for (int dr = 0; dr < 8; dr++) for (int df = 0; df < 8; df++) {
+            int square = displayToSquare(df, dr);
             int piece = board[square];
-            if (piece != 0) {
-                int type = Math.abs(piece);
-                Bitmap art = piece > 0 ? whitePiece[type] : blackPiece[type];
-                if (art != null) { paint.setFilterBitmap(true); c.drawBitmap(art, null, new RectF(x, y, x + cs, y + cs), paint); }
-            }
+            if (piece == 0) continue;
+            int type = Math.abs(piece);
+            Bitmap art = piece > 0 ? whitePiece[type] : blackPiece[type];
+            if (art == null) continue;
+            float x = ox + df * cs, y = oy + dr * cs;
+            float ps = cs * 1.9f;
+            float pxl = x + cs / 2f - ps / 2f;
+            float pyt = y + cs - ps * 0.97f;
+            paint.setFilterBitmap(true);
+            c.drawBitmap(art, null, new RectF(pxl, pyt, pxl + ps, pyt + ps), paint);
         }
         paint.setColor(C_EDGE); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2);
         c.drawRect(ox, oy, ox + cs * 8, oy + cs * 8, paint); paint.setStyle(Paint.Style.FILL);
 
-        // top status with ChessOS font scaled to cell height
-        int size = Math.max(1, (int) Math.max(1, getWidth() / 128f));
-        font.draw(c, 8, 6, statusText(), C_LIGHT_GRAY, size);
+        // top status: scaled to fit the screen width (never overflow)
+        String st = statusText();
+        int fitSize = Math.max(1, (getWidth() - 16) / Math.max(1, 8 * st.length()));
+        int size = Math.min(3, fitSize);
+        font.draw(c, 8, 6, st, C_LIGHT_GRAY, size);
     }
 
     private int inCheckKing() {
